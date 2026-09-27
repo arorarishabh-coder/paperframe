@@ -9,8 +9,15 @@ export function adminEmails(): string[] {
 export async function isAllowed(email: string | null | undefined): Promise<boolean> {
   if (!email) return false;
   const e = email.toLowerCase();
-  if (adminEmails().includes(e)) return true;
-  const { data } = await createAdminClient().from("allowed_emails").select("email").eq("email", e).maybeSingle();
+  const db = createAdminClient();
+  if (adminEmails().includes(e)) {
+    // The database gate (is_invited) only sees the table, so owners are kept in it too.
+    await db.from("allowed_emails").upsert({ email: e, note: "owner" }, { onConflict: "email", ignoreDuplicates: true });
+    return true;
+  }
+  const { data, error } = await db.from("allowed_emails").select("email").eq("email", e).maybeSingle();
+  // A lookup failure must not look like "not invited" (that path signs out and may delete the account).
+  if (error) throw new Error("Couldn't check access right now. Try again in a moment.");
   return !!data;
 }
 

@@ -15,7 +15,9 @@ export async function GET(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (user && (await isAllowed(user.email))) return NextResponse.redirect(`${origin}/app`);
+  const allowed = user ? await isAllowed(user.email).catch(() => null) : false;
+  if (allowed === null) return NextResponse.redirect(`${origin}/login?error=callback`); // lookup failed: never delete on doubt
+  if (user && allowed) return NextResponse.redirect(`${origin}/app`);
 
   if (user) {
     await supabase.auth.signOut();

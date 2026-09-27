@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import styles from "./home.module.css";
 
-const PAGES = [
+const ALL = [
   { id: "home", label: "Home" },
   { id: "weather", label: "Weather" },
   { id: "photos", label: "Photo" },
@@ -13,7 +13,9 @@ const PAGES = [
 ];
 
 /** Swipe (or use the buttons / arrow keys) through the pages the frame cycles, in order. */
-export function PagePreview() {
+export function PagePreview({ pages }: { pages?: string[] }) {
+  // The user's order and enabled pages; fall back to all five.
+  const PAGES = pages?.length ? pages.map((id) => ALL.find((p) => p.id === id)).filter((p): p is (typeof ALL)[number] => !!p) : ALL;
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
 

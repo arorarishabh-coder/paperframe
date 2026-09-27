@@ -82,7 +82,7 @@ try {
 
   // Reorder: move the 2nd photo earlier.
   const secondId = rows[1].id;
-  await p.locator("li").nth(1).getByRole("button", { name: "Move earlier" }).click();
+  await p.locator("li").nth(1).getByRole("button", { name: /Move photo \d+ earlier/ }).click();
   // Wait until the grid itself shows the new order (the first thumbnail is now that photo).
   await p.waitForFunction((id) => document.querySelector("li img")?.getAttribute("src")?.includes(id), secondId, { timeout: 15000 });
   let re = [];
@@ -95,7 +95,7 @@ try {
   check("reorder survives a reload", (await p.locator("li img").first().getAttribute("src")).includes(secondId));
 
   // Caption + lock.
-  await p.locator("li").first().getByRole("button", { name: "Caption" }).click();
+  await p.locator("li").first().getByRole("button", { name: /Edit caption of photo/ }).click();
   await p.getByRole("textbox", { name: "Caption" }).fill("Some places ask nothing of you but to stand still.");
   await p.getByLabel(/Keep this caption/).check();
   await p.getByRole("button", { name: "Save caption" }).click();
@@ -105,13 +105,13 @@ try {
   check("caption saved and locked", cap.caption === "Some places ask nothing of you but to stand still." && cap.caption_locked === true, JSON.stringify({ cap, secondId, allCaps }));
 
   // Pin → frame sync shows it.
-  await p.locator("li").first().getByRole("button", { name: "Pin" }).click();
+  await p.locator("li").first().getByRole("button", { name: /^Pin photo/ }).click();
   await p.getByText("Pinned", { exact: true }).waitFor({ timeout: 10000 });
   const m = await (await fetch(BASE + "/api/device/sync", { headers: { Authorization: `Bearer ${reg.device_token}` } })).json();
   check("pin reaches the frame (sync config.pinned)", m.config.pinned?.item_id === secondId);
 
   // Frame preview of this photo.
-  await p.locator("li").first().getByRole("button", { name: "Preview on the frame" }).click();
+  await p.locator("li").first().getByRole("button", { name: /Preview photo \d+ on the frame/ }).click();
   const img = p.getByAltText("This photo as the frame shows it");
   await img.waitFor();
   await p.waitForFunction(() => document.querySelector('img[alt="This photo as the frame shows it"]')?.complete);
@@ -132,7 +132,7 @@ try {
 
   // Delete (the pinned one): row, files and pin all go.
   p.once("dialog", (d) => d.accept());
-  await p.locator("li").first().getByRole("button", { name: "Delete" }).click();
+  await p.locator("li").first().getByRole("button", { name: /Delete photo/ }).click();
   await p.waitForTimeout(1500);
   const { data: after } = await admin.from("photos").select("id").eq("user_id", owner.id);
   check("delete removes the row", after.length === 2 && !after.some((x) => x.id === secondId));

@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth";
+import { requirePageUser } from "@/lib/auth";
 import { ensureSettings } from "@/lib/settings";
 import { NEWS_SOURCES } from "@/lib/news-sources";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -9,7 +9,7 @@ import ui from "../ui.module.css";
 export const metadata = { title: "Settings · Paperframe" };
 
 export default async function SettingsPage() {
-  const { supabase, user, isAdmin } = await requireUser();
+  const { supabase, user, isAdmin } = await requirePageUser();
   await ensureSettings(user.id);
   const [{ data: s }, { data: prefs }] = await Promise.all([
     supabase.from("settings").select("*").eq("user_id", user.id).single(),

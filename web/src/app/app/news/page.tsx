@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth";
+import { requirePageUser } from "@/lib/auth";
 import { NEWS_SOURCES } from "@/lib/news-sources";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NewsList, type Story } from "./news-list";
@@ -7,7 +7,7 @@ import ui from "../ui.module.css";
 export const metadata = { title: "News · Paperframe" };
 
 export default async function NewsPage() {
-  const { supabase } = await requireUser();
+  const { supabase } = await requirePageUser();
   const { data: prefs } = await supabase.from("news_prefs").select("source, enabled");
   const off = new Set((prefs ?? []).filter((p) => !p.enabled).map((p) => p.source));
   const enabled = NEWS_SOURCES.filter((s) => !off.has(s.id));

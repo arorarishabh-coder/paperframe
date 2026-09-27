@@ -2,7 +2,7 @@
 
 import sharp, { type Metadata } from "sharp";
 import { revalidatePath } from "next/cache";
-import { attempt, requireUser } from "@/lib/auth";
+import { attempt, requireUser, UserError } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -16,12 +16,15 @@ const thumbPath = (uid: string, id: string) => `${uid}/${id}/thumb.webp`;
 export async function addPhoto(id: string, ext: string) {
   return attempt(async () => {
     const { supabase, user } = await requireUser();
-    if (!UUID.test(id) || !EXT.test(ext)) throw new Error("That upload doesn't look right. Try again.");
+    if (typeof id !== "string" || typeof ext !== "string" || !UUID.test(id) || !EXT.test(ext)) throw new UserError("That upload doesn't look right. Try again.");
+    // Never touch files of a photo that already exists (a replayed call must not delete them).
+    const { data: exists } = await supabase.from("photos").select("id").eq("id", id).maybeSingle();
+    if (exists) throw new UserError("That photo is already added.");
     const original = `${user.id}/${id}/original.${ext}`;
     const admin = createAdminClient();
 
     const { data: blob, error } = await admin.storage.from("photos").download(original);
-    if (error || !blob) throw new Error("The upload didn't finish. Try again.");
+    if (error || !blob) throw new UserError("The upload didn't finish. Try again.");
     const input = Buffer.from(await blob.arrayBuffer());
 
     let meta: Metadata;
@@ -32,7 +35,7 @@ export async function addPhoto(id: string, ext: string) {
       thumb = await img.resize(640, 640, { fit: "inside", withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
     } catch {
       await admin.storage.from("photos").remove([original]);
-      throw new Error("This photo format can't be shown on the frame. Use JPEG or PNG (iPhone: Settings → Camera → Formats → Most Compatible).");
+      throw new UserError("This photo format can't be shown on the frame. Use JPEG or PNG (iPhone: Settings → Camera → Formats → Most Compatible).");
     }
     const swapped = (meta.orientation ?? 1) >= 5; // 90° rotations swap width/height
     await admin.storage.from("photos").upload(thumbPath(user.id, id), thumb, { contentType: "image/webp", upsert: true });
@@ -48,7 +51,7 @@ export async function addPhoto(id: string, ext: string) {
     });
     if (e2) {
       await admin.storage.from("photos").remove([original, thumbPath(user.id, id)]);
-      throw new Error("Couldn't save the photo. Try again.");
+      throw new UserError("Couldn't save the photo. Try again.");
     }
     revalidatePath("/app/photos");
   });
@@ -56,12 +59,13 @@ export async function addPhoto(id: string, ext: string) {
 
 export async function deletePhoto(id: string) {
   return attempt(async () => {
+    if (typeof id !== "string" || !UUID.test(id)) throw new UserError("Invalid photo.");
     const { supabase, user } = await requireUser();
     const { data: row } = await supabase.from("photos").select("original_path").eq("id", id).maybeSingle();
-    if (!row) throw new Error("Photo not found.");
+    if (!row) throw new UserError("Photo not found.");
     await supabase.storage.from("photos").remove([row.original_path, thumbPath(user.id, id)]); // storage RLS: own folder only
     const { error } = await supabase.from("photos").delete().eq("id", id);
-    if (error) throw new Error("Couldn't delete the photo. Try again.");
+    if (error) throw new UserError("Couldn't delete the photo. Try again.");
     revalidatePath("/app/photos");
   });
 }
@@ -69,6 +73,7 @@ export async function deletePhoto(id: string) {
 /** Swap with the neighbour above (-1) or below (+1). */
 export async function movePhoto(id: string, dir: -1 | 1) {
   return attempt(async () => {
+    if (typeof id !== "string" || !UUID.test(id) || (dir !== -1 && dir !== 1)) throw new UserError("Invalid move.");
     const { supabase } = await requireUser();
     const { data: rows } = await supabase.from("photos").select("id, position").order("position").order("created_at");
     const list = rows ?? [];
@@ -86,23 +91,25 @@ export async function movePhoto(id: string, dir: -1 | 1) {
 /** Pin one photo (the frame shows only it) or unpin with null. The composite FK only allows your own photo. */
 export async function pinPhoto(id: string | null) {
   return attempt(async () => {
+    if (id !== null && (typeof id !== "string" || !UUID.test(id))) throw new UserError("Invalid photo.");
     const { supabase, user } = await requireUser();
     const { error } = await supabase.from("settings").update({ pinned_photo_id: id }).eq("user_id", user.id);
-    if (error) throw new Error("Couldn't pin that photo.");
+    if (error) throw new UserError("Couldn't pin that photo.");
     revalidatePath("/app/photos");
   });
 }
 
 export async function saveCaption(id: string, caption: string, locked: boolean) {
   return attempt(async () => {
+    if (typeof id !== "string" || !UUID.test(id) || typeof caption !== "string" || typeof locked !== "boolean") throw new UserError("Invalid caption.");
     const { supabase } = await requireUser();
     const text = caption.trim().replace(/\s+/g, " ");
-    if (text.length > 120) throw new Error("Keep captions to 120 characters so they fit on the frame.");
+    if (text.length > 120) throw new UserError("Keep captions to 120 characters so they fit on the frame.");
     const { error } = await supabase
       .from("photos")
       .update({ caption: text || null, caption_id: text ? "user" : null, caption_locked: locked && !!text })
       .eq("id", id);
-    if (error) throw new Error("Couldn't save the caption. Try again.");
+    if (error) throw new UserError("Couldn't save the caption. Try again.");
     revalidatePath("/app/photos");
   });
 }

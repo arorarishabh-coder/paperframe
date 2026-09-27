@@ -71,3 +71,9 @@
 - **Built:** Settings (incl. People + account deletion), Photos (direct upload, thumbnails, frame preview, instant reorder, pin, captions), Portfolio (holdings CRUD, totals), News (list + summary popup). Shared `requireUser()`/`attempt()`, form styles, CSP allows Supabase images.
 - **Bugs found in testing and fixed:** "Saving…" lingered after save (unneeded revalidate); blue range slider; slow reorder feedback (now instant, rolled back on error); the portfolio total excluded hidden holdings (showed $0.00); placeholders read as real values; ESLint scanned `.next-e2e`.
 - **QA:** Settings 24/24, Photos 21/21, Portfolio+News 20/20 (repeatable: `npm run e2e:ui`), tsc/eslint/build clean. Every test cleans up its temporary accounts and data.
+
+## 2026-09-27 — QA round 3 remediation
+- **Input:** `docs/qa/QA-2026-09-27-0834.md` (1 P1, 3 P2, 17 P3; prior fixes hold).
+- **Action:** invite gate moved into the database (0005), unique claim codes (0006), action hardening (types, UserError), a11y, error page, and per-page invite gating (a concurrency bug found by e2e). See `REMEDIATION-2026-09-27c.md`.
+- **QA:** 162/162 checks across rls/device/ui/settings.
+- **Open (user):** disable the Email provider and enable the sign-up hook in Supabase; decisions D8 (Push now), D10 (removing an invite releases frames?).

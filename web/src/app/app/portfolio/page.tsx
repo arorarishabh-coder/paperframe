@@ -1,11 +1,11 @@
-import { requireUser } from "@/lib/auth";
+import { requirePageUser } from "@/lib/auth";
 import { Holdings, type Lot } from "./holdings";
 import ui from "../ui.module.css";
 
 export const metadata = { title: "Portfolio · Paperframe" };
 
 export default async function PortfolioPage() {
-  const { supabase } = await requireUser();
+  const { supabase } = await requirePageUser();
   const { data: lots } = await supabase
     .from("portfolio_lots")
     .select("id, ticker, shares, cost_basis, account_label, hidden")

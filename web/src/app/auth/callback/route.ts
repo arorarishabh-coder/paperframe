@@ -18,7 +18,9 @@ export async function GET(request: NextRequest) {
     const supabase = await createClient();
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      if (!(await isAllowed(data.user?.email))) return NextResponse.redirect(`${origin}/auth/denied`);
+      const allowed = await isAllowed(data.user?.email).catch(() => null);
+      if (allowed === null) return NextResponse.redirect(`${origin}/login?error=callback`); // lookup failed: retry, never evict
+      if (!allowed) return NextResponse.redirect(`${origin}/auth/denied`);
       return NextResponse.redirect(`${origin}${next}`);
     }
   }

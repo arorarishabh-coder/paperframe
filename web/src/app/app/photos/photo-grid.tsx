@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- private signed URLs; next/image would need remote config and re-encode */
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { deletePhoto, movePhoto, pinPhoto, saveCaption } from "./actions";
 import ui from "../ui.module.css";
 import styles from "./photos.module.css";
@@ -10,6 +10,11 @@ export type PhotoItem = { id: string; caption: string | null; caption_locked: bo
 
 export function PhotoGrid({ photos: fromServer, pinnedId }: { photos: PhotoItem[]; pinnedId: string | null }) {
   const [preview, setPreview] = useState<string | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (preview) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [preview]);
   // Local order so a move shows instantly; the server's order wins whenever it arrives.
   const [photos, setPhotos] = useState(fromServer);
   const [moveError, setMoveError] = useState<string | null>(null);
@@ -50,9 +55,9 @@ export function PhotoGrid({ photos: fromServer, pinnedId }: { photos: PhotoItem[
           <PhotoCard key={p.id} photo={p} index={i} count={photos.length} pinned={p.id === pinnedId} onPreview={() => setPreview(p.id)} onMove={(d) => move(p.id, d)} />
         ))}
       </ul>
-      {preview ? (
-        <div className={styles.overlay} role="dialog" aria-modal="true" aria-label="Frame preview" onClick={() => setPreview(null)}>
-          <div className={styles.previewBox} onClick={(e) => e.stopPropagation()}>
+      <dialog ref={dialog} className={styles.dialog} aria-label="Frame preview" onClose={() => setPreview(null)}>
+        {preview ? (
+          <div className={styles.previewBox}>
             <div className={styles.bezel}>
               <img src={`/api/photos/${preview}/preview`} alt="This photo as the frame shows it" width={800} height={480} />
             </div>
@@ -63,8 +68,8 @@ export function PhotoGrid({ photos: fromServer, pinnedId }: { photos: PhotoItem[
               </button>
             </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </dialog>
     </section>
   );
 }
@@ -97,7 +102,7 @@ function PhotoCard({
 
   return (
     <li className={styles.card} aria-busy={pending}>
-      <button type="button" className={styles.thumbButton} onClick={onPreview} aria-label="Preview on the frame">
+      <button type="button" className={styles.thumbButton} onClick={onPreview} aria-label={`Preview photo ${index + 1} on the frame`}>
         {photo.thumb ? <img src={photo.thumb} alt="" className={styles.thumb} loading="lazy" /> : <div className={styles.thumbMissing}>No preview</div>}
         {pinned ? <span className={styles.badge}>Pinned</span> : null}
       </button>
@@ -143,17 +148,17 @@ function PhotoCard({
       ) : null}
 
       <div className={styles.actions}>
-        <button type="button" className={ui.btnSmall} disabled={pending || index === 0} onClick={() => onMove(-1)} aria-label="Move earlier">
+        <button type="button" className={ui.btnSmall} disabled={pending || index === 0} onClick={() => onMove(-1)} aria-label={`Move photo ${index + 1} earlier`}>
           ←
         </button>
-        <button type="button" className={ui.btnSmall} disabled={pending || index === count - 1} onClick={() => onMove(1)} aria-label="Move later">
+        <button type="button" className={ui.btnSmall} disabled={pending || index === count - 1} onClick={() => onMove(1)} aria-label={`Move photo ${index + 1} later`}>
           →
         </button>
-        <button type="button" className={ui.btnSmall} disabled={pending} onClick={() => run(() => pinPhoto(pinned ? null : photo.id))}>
+        <button type="button" className={ui.btnSmall} disabled={pending} onClick={() => run(() => pinPhoto(pinned ? null : photo.id))} aria-label={`${pinned ? "Unpin" : "Pin"} photo ${index + 1}`}>
           {pinned ? "Unpin" : "Pin"}
         </button>
         {!editing ? (
-          <button type="button" className={ui.btnSmall} disabled={pending} onClick={() => setEditing(true)}>
+          <button type="button" className={ui.btnSmall} disabled={pending} onClick={() => setEditing(true)} aria-label={`Edit caption of photo ${index + 1}`}>
             Caption
           </button>
         ) : null}
@@ -161,6 +166,7 @@ function PhotoCard({
           type="button"
           className={ui.btnSmall}
           disabled={pending}
+          aria-label={`Delete photo ${index + 1}`}
           onClick={() => {
             if (confirm("Delete this photo? It will be removed from the frame and from storage.")) run(() => deletePhoto(photo.id));
           }}

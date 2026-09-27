@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth";
+import { requirePageUser } from "@/lib/auth";
 import { ensureSettings } from "@/lib/settings";
 import { PhotoGrid, type PhotoItem } from "./photo-grid";
 import { Uploader } from "./uploader";
@@ -7,7 +7,7 @@ import ui from "../ui.module.css";
 export const metadata = { title: "Photos · Paperframe" };
 
 export default async function PhotosPage() {
-  const { supabase, user } = await requireUser();
+  const { supabase, user } = await requirePageUser();
   const settings = await ensureSettings(user.id);
   const { data: rows } = await supabase
     .from("photos")
@@ -31,7 +31,7 @@ export default async function PhotosPage() {
           {settings.pinned_photo_id
             ? "One photo is pinned, so the frame shows only that one."
             : `The frame shows one photo at a time, in this order, changing every ${minutes} minute${minutes === 1 ? "" : "s"}.`}{" "}
-          Photos are shown in black and white, so strong light and clear subjects work best.
+          Photos are shown in black and white, so strong light and clear subjects work best. Your photos reach the frame once live pages are switched on (next build step); until then it shows sample pages.
         </p>
       </section>
       <Uploader userId={user.id} />

@@ -1,6 +1,6 @@
 import { authDevice, unauthorized } from "@/lib/device/auth";
 import { buildManifest, etagOf } from "@/lib/device/manifest";
-import { CLAIM_TTL_MS, newClaimCode } from "@/lib/device/tokens";
+import { withFreshClaimCode } from "@/lib/device/claim-code";
 import { ensureSettings } from "@/lib/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -22,11 +22,9 @@ export async function GET(req: Request) {
     // Unclaimed: keep a valid code on screen, rotating it when it expires.
     let code = device.claim_code;
     if (!code || !device.claim_expires_at || new Date(device.claim_expires_at) <= now) {
-      code = newClaimCode();
-      await db
-        .from("devices")
-        .update({ claim_code: code, claim_expires_at: new Date(now.getTime() + CLAIM_TTL_MS).toISOString(), last_sync_at: now.toISOString() })
-        .eq("id", device.id);
+      ({ code } = await withFreshClaimCode((c, expiresAt) =>
+        db.from("devices").update({ claim_code: c, claim_expires_at: expiresAt, last_sync_at: now.toISOString() }).eq("id", device.id),
+      ));
     } else {
       await db.from("devices").update({ last_sync_at: now.toISOString() }).eq("id", device.id);
     }

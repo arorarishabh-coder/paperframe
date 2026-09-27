@@ -6,13 +6,15 @@ import pg from "pg";
 const c = new pg.Client({ connectionString: dbUrl(), ssl: { rejectUnauthorized: false } });
 await c.connect();
 const A = "00000000-0000-4000-a000-00000000000a", B = "00000000-0000-4000-a000-00000000000b";
+const C = "00000000-0000-4000-a000-00000000000c"; // signed in but NOT invited
+const emailOf = (id) => `${id.slice(-1)}@test.invalid`;
 let pass = 0, fail = 0;
 const as = async (who) => {
   await c.query("reset role");
   if (who === "admin") return;
   if (who === "anon") { await c.query("set local role anon"); await c.query(`select set_config('request.jwt.claims','{"role":"anon"}',true)`); return; }
   await c.query("set local role authenticated");
-  await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: who, role: "authenticated" })]);
+  await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: who, role: "authenticated", email: emailOf(who) })]);
 };
 async function check(name, who, sql, expect, params = []) {
   await c.query("savepoint s");
@@ -28,7 +30,8 @@ async function check(name, who, sql, expect, params = []) {
 const denied = (g) => g.startsWith("error:42501") || g === "ok:0" || g === "rows:0";
 await c.query("begin");
 // fixtures as admin (rolled back at the end)
-for (const id of [A, B]) await c.query("insert into auth.users (id, email, aud, role, instance_id) values ($1, $2, 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000')", [id, `${id.slice(-1)}@test.invalid`]);
+for (const id of [A, B, C]) await c.query("insert into auth.users (id, email, aud, role, instance_id) values ($1, $2, 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000')", [id, emailOf(id)]);
+await c.query("insert into allowed_emails (email) values ($1), ($2)", [emailOf(A), emailOf(B)]); // C stays uninvited
 await c.query("insert into settings (user_id, city) values ($1,'A-town')", [A]);
 await c.query("insert into devices (hw_id, user_id, token_hash, claim_code) values ('hw-a', $1, 'secret-hash', '123456')", [A]);
 await c.query("insert into quotes (ticker, last) values ('AAPL', 227.5)");
@@ -93,6 +96,17 @@ await check("anon cannot TRUNCATE", "anon", "truncate photos", "error:42501");
 await check("user cannot read the invite list", A, "select * from allowed_emails", "error:42501");
 await check("user cannot add themselves to the invite list", A, "insert into allowed_emails (email) values ('me@x.com')", "error:42501");
 await check("anon cannot read the invite list", "anon", "select * from allowed_emails", "error:42501");
+console.log("-- signed in but NOT invited (direct Supabase access, bypassing the app)");
+await check("uninvited cannot create own settings", C, "insert into settings (user_id) values ($1)", (g) => g.startsWith("error:42501"), [C]);
+await check("uninvited cannot add photos rows", C, "insert into photos (user_id, original_path) values ($1,$2)", (g) => g.startsWith("error:42501"), [C, `${C}/p/o.jpg`]);
+await check("uninvited cannot add holdings", C, "insert into portfolio_lots (user_id, ticker, shares) values ($1,'X',1)", (g) => g.startsWith("error:42501"), [C]);
+await check("uninvited cannot read shared quotes", C, "select * from quotes", "rows:0");
+await check("uninvited cannot read shared news", C, "select * from news_items", "rows:0");
+await check("uninvited cannot upload to own storage folder", C, "insert into storage.objects (bucket_id, name, owner) values ('photos', $1, $2)", (g) => g.startsWith("error:42501"), [`${C}/p/original.jpg`, C]);
+await check("invited user still reads quotes", A, "select * from quotes", "rows:1");
+await check("sign-up hook rejects an uninvited email", "admin", "select 1 where public.hook_before_user_created($1::jsonb) ? 'error'", "rows:1", [JSON.stringify({ user: { email: "Stranger@Example.com" } })]);
+await check("sign-up hook allows an invited email (any case)", "admin", "select 1 where public.hook_before_user_created($1::jsonb) = '{}'::jsonb", "rows:1", [JSON.stringify({ user: { email: emailOf(A).toUpperCase() } })]);
+await check("clients cannot call the sign-up hook", "anon", "select public.hook_before_user_created('{}'::jsonb)", "error:42501");
 console.log("-- anonymous visitor");
 await check("anon cannot read settings", "anon", "select * from settings", denied);
 await check("anon cannot read devices", "anon", "select id from devices", denied);
@@ -108,7 +122,7 @@ await check("B cannot rename A's stored photo", B, "update storage.objects set n
 await check("users cannot read the server's renders bucket", A, "select name from storage.objects where bucket_id='renders'", "rows:0");
 await check("photos bucket limited to 20 MB images", "admin", "select 1 from storage.buckets where id='photos' and file_size_limit=20971520 and 'image/jpeg'=any(allowed_mime_types)", "rows:1");
 await c.query("rollback");
-const left = await c.query("select (select count(*) from auth.users where email like '%@test.invalid') u, (select count(*) from settings) s, (select count(*) from devices) d");
+const left = await c.query("select (select count(*) from auth.users where email like '%@test.invalid') u, (select count(*) from settings where user_id = any($1)) s, (select count(*) from devices where hw_id = 'hw-a') d", [[A, B, C]]);
 console.log(`\n${pass} passed, ${fail} failed | rolled back; leftovers: ${JSON.stringify(left.rows[0])}`);
 await c.end();
 if (fail) process.exitCode = 1;

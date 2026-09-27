@@ -152,7 +152,7 @@ try {
 } finally {
   await browser.close();
   if (deviceId) await admin.from("devices").delete().eq("id", deviceId);
-  await admin.from("allowed_emails").delete().eq("email", FRIEND);
+  await admin.from("allowed_emails").delete().in("email", [FRIEND, email]); // the test admin is auto-added as an owner
   await admin.auth.admin.deleteUser(uid).catch(() => {});
   for (const page of ["home", "weather", "photos", "portfolio", "news"]) {
     const { data } = await admin.storage.from("renders").list(`${uid}/${page}`);

@@ -16,7 +16,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ page: st
     .select("image_path, etag")
     .eq("user_id", device.user_id)
     .eq("page", page)
-    .eq("item_id", decodeURIComponent(item))
+    .eq("item_id", item)
     .maybeSingle();
   if (!row) return Response.json({ error: "no such page" }, { status: 404 });
 

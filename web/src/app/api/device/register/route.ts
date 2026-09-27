@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { allow, clientIp } from "@/lib/device/rate-limit";
-import { CLAIM_TTL_MS, hashToken, newClaimCode, newDeviceToken } from "@/lib/device/tokens";
+import { hashToken, newDeviceToken } from "@/lib/device/tokens";
+import { withFreshClaimCode } from "@/lib/device/claim-code";
 
 export const runtime = "nodejs";
 
@@ -21,25 +22,27 @@ export async function POST(req: Request) {
   const agentVersion = typeof body?.agent_version === "string" ? body.agent_version.slice(0, 32) : null;
 
   const token = newDeviceToken();
-  const claimCode = newClaimCode();
-  const { data, error } = await createAdminClient()
-    .from("devices")
-    .upsert(
-      {
-        hw_id: hwId,
-        panel,
-        agent_version: agentVersion,
-        token_hash: hashToken(token),
-        user_id: null,
-        claimed_at: null,
-        claim_code: claimCode,
-        claim_expires_at: new Date(Date.now() + CLAIM_TTL_MS).toISOString(),
-      },
-      { onConflict: "hw_id" },
-    )
-    .select("id")
-    .single();
+  const db = createAdminClient();
+  const { data, error, code } = await withFreshClaimCode((claimCode, expiresAt) =>
+    db
+      .from("devices")
+      .upsert(
+        {
+          hw_id: hwId,
+          panel,
+          agent_version: agentVersion,
+          token_hash: hashToken(token),
+          user_id: null,
+          claimed_at: null,
+          claim_code: claimCode,
+          claim_expires_at: expiresAt,
+        },
+        { onConflict: "hw_id" },
+      )
+      .select("id")
+      .single(),
+  );
   if (error || !data) return Response.json({ error: "could not register device" }, { status: 500 });
 
-  return Response.json({ device_id: data.id, device_token: token, claim_code: claimCode, claimed: false });
+  return Response.json({ device_id: data.id, device_token: token, claim_code: code, claimed: false });
 }
