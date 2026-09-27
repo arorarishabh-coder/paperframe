@@ -24,8 +24,11 @@ Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
 - [x] docs/WORK_LOG.md
 
 ## Phase 1 — Foundation
-- [ ] Next.js app + PWA manifest/service worker
-- [ ] Supabase project, Google OAuth, schema + RLS migrations
+- [x] Next.js app + PWA manifest/service worker (installable; offline screen; icons from the panel renderer)
+- [x] Google sign-in flow: `/login`, `/auth/callback` (PKCE code exchange, safe `next`), POST-only `/auth/signout`, session middleware guarding `/app`
+- [x] App shell: header nav / phone tab bar, Home with frame status + swipe preview of the 5 pages; section stubs
+- [ ] Google provider enabled in Supabase (user) → verify a real sign-in end to end
+- [ ] Apply `0001_init.sql` (needs `SUPABASE_DB_URL` in `.env.local`)
 - [ ] Supabase Storage `photos` bucket + RLS + signed upload
 
 ## Phase 1b — Device API (server side), added from QA-02

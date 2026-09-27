@@ -1,0 +1,49 @@
+.shell { min-height: 100svh; display: flex; flex-direction: column; }
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 18px clamp(16px, 4vw, 56px);
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.brand { font-size: 26px; text-decoration: none; letter-spacing: -0.01em; }
+
+.nav { display: flex; gap: 24px; flex: 1; }
+.navLink { text-decoration: none; font-size: 17px; padding: 4px 0; border-bottom: 2px solid transparent; }
+.navLink[aria-current="page"] { border-bottom-color: var(--ink); }
+
+.signout {
+  font: inherit;
+  font-size: 15px;
+  background: none;
+  border: 0;
+  color: var(--ink-2);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.main { flex: 1; width: 100%; max-width: 1200px; margin: 0 auto; padding: 32px clamp(16px, 4vw, 56px) 96px; }
+
+/* Phone: the section nav becomes a bottom tab bar within thumb reach. */
+@media (max-width: 760px) {
+  .header { gap: 12px; justify-content: space-between; }
+  .nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    justify-content: space-around;
+    gap: 0;
+    padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
+    background: var(--paper);
+    border-top: 1px solid var(--rule);
+  }
+  .navLink { font-size: 15px; padding: 8px 6px; }
+  .main { padding-bottom: 120px; }
+}

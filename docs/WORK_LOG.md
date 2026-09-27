@@ -34,3 +34,10 @@
 - **Repo:** single git repo at `eink/` (the scaffold's nested `web/.git` held only the create-next-app commit and was removed). `.gitattributes` forces LF so `install.sh` and the systemd unit work on the Pi. Secrets were checked as not staged.
 - **Checks:** tsc, eslint and next build clean; pytest 35/35; all renders strict 1-bit 800×480.
 - **Next:** Phase 1 (Supabase apply + Google sign-in + PWA shell) → Phase 1b device API → Phase 4 screens → Phase 3 data.
+
+## 2026-09-27 — Phase 1: sign-in + PWA shell
+- **Action:** Supabase SSR clients plus session middleware; Google OAuth login page (live frame preview + "Continue with Google"), callback, POST-only sign-out; `/app` shell (desktop header nav, phone bottom tabs); Home with frame status and a swipe preview; PWA manifest, service worker (never caches API/auth/user data), offline page, icons rendered with the panel renderer.
+- **Env fixes:** the Supabase URL had a leading space and a `/rest/v1/` suffix (normalized). The service-role slot held a publishable key; the user replaced it, and it was verified as role=service_role.
+- **Bug found and fixed:** auth redirects used the server bind address (`0.0.0.0`), which would break sign-in, especially from a phone. Added `requestOrigin()` from the Host header.
+- **QA:** tsc/eslint/build clean. Routes checked: guard redirects, preserved `next`, open-redirect blocked, sign-out rejects GET. Browser (desktop + 390px phone): no overflow, service worker active, the Google button hands off to Supabase authorize with the right return path. Supabase returns 400 there because the Google provider isn't enabled yet.
+- **Blocked on user:** enable Google in Supabase; add `SUPABASE_DB_URL` to apply the schema.

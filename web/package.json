@@ -8,10 +8,13 @@
     "start": "next start",
     "lint": "eslint",
     "render:samples": "tsx --tsconfig tsconfig.scripts.json scripts/render-samples.ts",
-    "render:stress": "tsx --tsconfig tsconfig.scripts.json scripts/render-samples.ts --stress"
+    "render:stress": "tsx --tsconfig tsconfig.scripts.json scripts/render-samples.ts --stress",
+    "icons": "tsx --tsconfig tsconfig.scripts.json scripts/make-icons.tsx"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.117.2",
     "next": "15.5.26",
     "react": "19.1.0",
     "react-dom": "19.1.0",
