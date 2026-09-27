@@ -28,3 +28,9 @@
 - **Input:** `docs/qa/QA-2026-09-26-2355.md` (prd-qa: 3 P1, 11 P2, 10 P3, no P0). Key claims spot-checked before fixing (stress renders, RLS, the contract text).
 - **Action:** fixed all P1s except QA-02 (a planning gap, now Phase 1b) and all P2s except QA-09 (needs a decision). Added `render:stress` regression renders. See `docs/qa/REMEDIATION-2026-09-27.md`.
 - **Open for user:** D1–D5 decisions; QA-20 git init.
+
+## 2026-09-27 — User decisions D1–D5, repo
+- **Decisions:** restored rain % per day, the hourly 1px temperature sparkline, and 2 portfolio market headlines (Weather/Portfolio relaid out; stress renders checked). The night clock ticks silently in quiet hours (full refresh deferred). Re-registering unclaims.
+- **Repo:** single git repo at `eink/` (the scaffold's nested `web/.git` held only the create-next-app commit and was removed). `.gitattributes` forces LF so `install.sh` and the systemd unit work on the Pi. Secrets were checked as not staged.
+- **Checks:** tsc, eslint and next build clean; pytest 35/35; all renders strict 1-bit 800×480.
+- **Next:** Phase 1 (Supabase apply + Google sign-in + PWA shell) → Phase 1b device API → Phase 4 screens → Phase 3 data.
