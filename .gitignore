@@ -23,3 +23,6 @@ device/frames/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Office lock files
+~$*
