@@ -21,20 +21,13 @@ Settings, Photos, Portfolio and News screens are built and browser-tested (see P
 Live weather, quotes, news and AI captions/summaries render onto each user's frame (see PLAN Phase 3). Locally run `npm run jobs` next to the server to keep data fresh.
 
 ## Pending ⬜
-**Phase 4 follow-up:** run the prd-qa audit and fix what it finds.
+Phase 3 and 4 QA audits are done and fixed (`docs/qa/REMEDIATION-2026-09-27d.md`). On-demand buttons: Refresh weather (Home), New caption (Photos), Refresh prices (Portfolio).
 
-**Phase 3 follow-up:** run the prd-qa audit and fix what it finds.
-
-~~Phase 3, live data~~ (done)
-- Weather + air quality (Open-Meteo) for the user's city, every 30 min
-- Quotes (Finnhub, Yahoo fallback) + history for the chart, 16:10 ET weekdays
-- RSS ingest + dedup (40 items), every 20 min
-- AI with Claude Haiku 4.5: weather outlook line, photo captions (never reused), news summaries (cached)
-- Per-user render pipeline (`lib/device/render-store.ts` currently uses fixtures) + dirty marking; a midnight re-render for the date
-- Scheduler: GitHub Actions cron → `/api/jobs/*` with `CRON_SECRET`
+**User (Supabase dashboard, QA-42):** turn off the Email provider; enable Auth Hooks → "Before User Created" → `public.hook_before_user_created`.
 
 **Ship**
 - Deploy to Vercel (copy env vars; add the Vercel URL to Supabase redirect URLs + Google origins)
+- Push the repo to GitHub, add repo secrets PAPERFRAME_URL + CRON_SECRET: `.github/workflows/jobs-tick.yml` then ticks every 5 min
 - Real Pi + Waveshare 7.5" test (driver partial refresh, buttons, lgpio); then pin `WAVESHARE_REF`
 - PRD §13 success check
 
