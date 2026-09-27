@@ -1,0 +1,79 @@
+# Paperframe v1 — Build Plan
+
+Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
+
+## Decisions (2026-09-26)
+- Panel: **Waveshare 7.5" V2, 800×480, 1-bit B/W** (partial refresh supported). The profile stays configurable so a 10.3" panel can be added later.
+- Hosting: **Vercel** (Next.js, Node runtime). Scheduled jobs are triggered by a free external cron (GitHub Actions) calling `/api/jobs/*` with `CRON_SECRET`, because Vercel Hobby cron runs only once a day.
+- Storage: **Supabase Storage** (private `photos` bucket, per-user RLS). This replaces Cloudflare R2 (decided 2026-09-26: one fewer account; 1 GB free is ~200+ phone photos). Revisit R2 if the library outgrows it.
+- Design: **`Files/Eink Frame v3.dc.html`** adapted to 800×480. Pages: **Home, Weather, Photo, Portfolio, Briefing** (Health screen dropped — needs iOS).
+- AI: **Claude** (`claude-haiku-4-5-20251001`) server-side only.
+- Keys in `web/.env.local`: Supabase (URL, anon, service role), Anthropic, Finnhub, `NEXT_PUBLIC_SITE_URL`, `CRON_SECRET`. **Still needed:** a Google OAuth client, entered in the Supabase dashboard (not the env file).
+
+## PRD gaps / risks (resolve before or during build)
+- [x] **Panel input** (resolved: GPIO buttons, `device/paperframe/buttons.py`): most Waveshare/IT8951 panels have no touch. "Swipe on panel" → GPIO buttons (up/down/left/right) or auto-advance only. Confirm hardware.
+- [ ] **Reuters RSS** (Phase 3) public feeds were retired in 2020 — treat as fallback-only; primary = BBC, NPR, Guardian, TechCrunch, Ars. AP has no official RSS.
+- [x] **VIX** (moot: the design dropped VIX; Yahoo covers indices) isn't on Finnhub free tier → pull `^VIX` from Yahoo chart API.
+- [x] **Server-side PNG rendering** (resolved: Vercel) on Cloudflare Pages/Workers can't run Pillow/canvas natively → Vercel (Node, `@vercel/og`/satori + sharp for dithering) is the simpler fit.
+- [x] **Caption "never reuse"** (resolved: PK + append-only RLS) needs a per-user `caption_history` unique constraint.
+- [ ] **Sunday-night target** is ~1.5 days: v1 cut = web + renderer + device agent; polish after.
+
+## Phase 0 — Governance
+- [x] CLAUDE.md (stack, conventions, guardrails, QA rule)
+- [x] Data contracts: DB schema + `/api/device/sync` JSON schema
+- [x] docs/WORK_LOG.md
+
+## Phase 1 — Foundation
+- [ ] Next.js app + PWA manifest/service worker
+- [ ] Supabase project, Google OAuth, schema + RLS migrations
+- [ ] Supabase Storage `photos` bucket + RLS + signed upload
+
+## Phase 1b — Device API (server side), added from QA-02
+- [ ] `POST /api/device/register`: hash token (sha256), unclaim on re-register, random 6-digit claim code (15 min expiry), rate limit
+- [ ] `POST /api/device/claim` (user session): code → `user_id`, 5-attempt lockout
+- [ ] `GET /api/device/sync`: build manifest from settings + `rendered_pages`, attach `overlaysFor(page)`, `item_interval_sec`, `pinned`; ETag/304
+- [ ] `GET /api/device/image/[path]`: bearer-token check, stream from Supabase Storage
+- [ ] `POST /api/device/ack`: `last_sync_at`, `current_page`, `log_tail`
+- [ ] Contract test: run `device/tests` against the real routes (not just the mock)
+- [ ] Apply `0001_init.sql` to Supabase and verify RLS/column grants live (can't be checked offline)
+
+## Phase 2 — Renderer (shared by preview + device) ✅ 2026-09-26
+- [x] Panel profile 800×480 1-bit
+- [x] satori → resvg → 1-bit threshold; Floyd–Steinberg dither for photos
+- [x] Home, Weather, Photo, Portfolio, Briefing templates (from design file)
+- [x] `/api/preview/[page]` (sample data) + `npm run render:samples`
+- [x] Device clock overlay (device side done; geometry in `web/src/render/overlays.json`, attached to items by the sync endpoint in Phase 1b)
+
+### Where the build differs from the PRD (the design file wins)
+- Weather: 8 hours + 7 days (PRD: 12 h + 10 days). The AI brief is a one-line italic outlook; the full brief moves to the PWA. AQI is shown in the details row. Rain % and the sparkline are back per user decision.
+- Photo: caption in a 220px sidebar with clock + weather (PRD: 25% bottom band).
+- Portfolio: 1-month value chart, 6 markets (S&P, Nasdaq, Dow, Russell, 10-yr, Bitcoin), 8 holdings (PRD: 15 tickers + VIX), 2 market headlines (the job should cap them at ~60 chars). Needs price history → Yahoo chart API.
+- News → "The Briefing": 3 stories per screen with a kicker (section); horizontal nav = next 3. Body text is clamped at 7 lines, so extracts should be written to about 45 words.
+- PRD §11 "grotesque + serif": the design uses Source Serif 4 only (design wins).
+- **User decisions 2026-09-27 (QA D1–D5):** restored the PRD items the design dropped: daily rain % ("80% rain" under each wet day), the hourly 1px-bar temperature sparkline under the hourly icons, and 2 market headlines under the portfolio chart (chart shortened). Re-registering unclaims the device. The clock keeps ticking silently in quiet hours (partial only; the full refresh is deferred).
+- Dropped from the panel: "Read more ›" / "AI summary ›" affordances — the panel has no touch; the summary modal stays in the PWA.
+
+## Phase 3 — Data jobs
+- [ ] Weather + AQI + geocode (Open-Meteo), 30 min
+- [ ] Quotes (Finnhub → Yahoo fallback), 16:10 ET weekdays + on-demand
+- [ ] RSS ingest + dedup, 20 min
+- [ ] AI: weather brief, captions, news summary (cached)
+- [ ] Render dirty pages
+
+## Phase 4 — PWA screens
+- [ ] Home (status, push now, 4-page swipe preview)
+- [ ] Settings, Photos, Portfolio, News (+ summary modal), Device claim, Account delete
+
+## Phase 5 — Device agent (Pi) ✅ 2026-09-26 (code + tests; not yet run on real hardware)
+- [x] register → sync → display → ack loop (systemd unit, `install.sh`)
+- [x] etag caching (manifest 304 + per-item bitmap cache), offline resume, backoff
+- [x] partial/full refresh policy, clock overlay ticks, quiet hours, panel sleep, LEDs off
+- [x] GPIO buttons (up/down/left/right) + manual hold; claim-code screen; offline screen
+- [x] Mock device API (`device/tools/mock_server.py`) + 32 tests
+- [ ] Run on a real Pi + Waveshare 7.5" V2 (verify driver partial refresh, button wiring)
+- [ ] Server: re-render Home/Photo at local midnight (the date isn't overlaid, only the time)
+
+## Phase 6 — QA + ship
+- [x] `prd-qa` subagent (`.claude/agents/prd-qa.md`): audits against PRD/design/contracts, writes `docs/qa/` reports
+- [ ] Headless QA of every page + preview screenshots
+- [ ] Deploy; claim Pi; success criteria from PRD §13

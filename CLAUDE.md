@@ -1,0 +1,24 @@
+# Paperframe — project rules
+
+E-ink frame (Pi + Waveshare 7.5" 800×480 B/W) + Next.js PWA. Spec: `docs/PRD.md`. Plan/checklist: `docs/PLAN.md`. Log every work session in `docs/WORK_LOG.md`.
+
+## Layout
+- `web/` — Next.js (App Router, TS) on Vercel. PWA + APIs + job endpoints + renderer. Photos and panel bitmaps live in Supabase Storage (no Cloudflare).
+- `web/src/render/` — the ONLY page renderer (satori → resvg → sharp 1-bit). Pages: home, weather, photos, portfolio, news. `npm run render:samples` writes `out/*.png` for QA. Used by both PWA preview and device sync. Never fork it.
+- `device/` — Python 3.11 agent for Raspberry Pi OS Lite (systemd). Displays PNGs only; no layout, no AI, no third-party API calls.
+- `supabase/migrations/` — schema + RLS. Contracts in `docs/CONTRACTS.md`.
+
+## Guardrails
+- Secrets only in env vars (`.env.local`, Vercel env). Never commit keys; `.env*` is gitignored.
+- AI calls server-side only (Anthropic, `claude-haiku-4-5-20251001`). Cache every AI output (weather brief 6h, news summary by URL, captions persisted).
+- Every user table has RLS `user_id = auth.uid()`. Device endpoints auth via hashed device token, never the user session.
+- Design source of truth: `Files/Eink Frame v3.dc.html` (drawn at 1600×1200; we adapt it to 800×480). Source Serif 4 only, 1px hairline rules, tracked small-caps labels, outline icons, dithered photos, tones from dot patterns — never grey or colour. Minimum text 12px; the 1-bit threshold is 190 so thin serif strokes survive.
+- Captions: never reuse a caption for the same user (unique constraint in `caption_history`).
+- Portfolio is not advice; disclaimer on PWA only.
+
+## QA (mandatory before presenting)
+- Run the `prd-qa` subagent at the end of every phase; fix P0/P1 findings (or get the user's decision) before presenting. Reports live in `docs/qa/`.
+- `npm run build` + typecheck clean.
+- `npm run render:samples`, then inspect every PNG, plus zoomed crops of small type (degree signs, %, reversed text).
+- Playwright screenshot of each PWA screen (mobile + desktop).
+- `cd device && python -m pytest -q`.

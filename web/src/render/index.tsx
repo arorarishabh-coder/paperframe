@@ -1,0 +1,69 @@
+import { createHash } from "node:crypto";
+import type { ReactElement } from "react";
+import satori from "satori";
+import { Resvg } from "@resvg/resvg-js";
+import { getFonts } from "./fonts";
+import { prepareImage, toOneBit } from "./dither";
+import { DEFAULT_PROFILE, type PanelProfile } from "./profile";
+import type { HomeData, NewsData, PhotoData, PortfolioData, WeatherData } from "./types";
+import { HomePage } from "./pages/home";
+import { WeatherPage } from "./pages/weather";
+import { PhotoPage, photoBox } from "./pages/photo";
+import { PortfolioPage } from "./pages/portfolio";
+import { NewsPage, newsImageBox } from "./pages/news";
+import overlaysJson from "./overlays.json";
+
+export type Overlay = { kind: "clock"; box: number[]; baseline: number; size: number; [k: string]: unknown };
+
+/** Device-side overlays per page type (clock geometry). The sync endpoint attaches these to items. */
+export function overlaysFor(page: RenderInput["type"]): Overlay[] {
+  return ((overlaysJson as Record<string, unknown>)[page] as Overlay[] | undefined) ?? [];
+}
+
+export type RenderInput =
+  | { type: "home"; data: HomeData }
+  | { type: "weather"; data: WeatherData }
+  | { type: "photos"; data: PhotoData }
+  | { type: "portfolio"; data: PortfolioData }
+  | { type: "news"; data: NewsData };
+
+export type RenderedPage = { png: Buffer; etag: string };
+
+async function rasterize(element: ReactElement, profile: PanelProfile): Promise<Buffer> {
+  const svg = await satori(element, { width: profile.width, height: profile.height, fonts: getFonts() });
+  const png = new Resvg(svg, { background: "#ffffff", fitTo: { mode: "original" } }).render().asPng();
+  return toOneBit(Buffer.from(png));
+}
+
+async function buildElement(input: RenderInput, profile: PanelProfile): Promise<ReactElement> {
+  switch (input.type) {
+    case "home":
+      return <HomePage data={input.data} profile={profile} />;
+    case "weather":
+      return <WeatherPage data={input.data} profile={profile} />;
+    case "photos": {
+      const box = photoBox(profile);
+      const imageUri = await prepareImage(input.data.image, box.width, box.height);
+      const { caption, clock, weather } = input.data;
+      return <PhotoPage imageUri={imageUri} caption={caption} clock={clock} weather={weather} profile={profile} />;
+    }
+    case "portfolio":
+      return <PortfolioPage data={input.data} profile={profile} />;
+    case "news": {
+      const box = newsImageBox(profile);
+      const stories = await Promise.all(
+        input.data.stories.slice(0, 3).map(async ({ image, ...s }) => ({
+          ...s,
+          imageUri: image ? await prepareImage(image, box.width, box.height) : undefined,
+        })),
+      );
+      return <NewsPage stories={stories} shortDate={input.data.clock.shortDate} edition={input.data.edition} profile={profile} />;
+    }
+  }
+}
+
+/** The single renderer for PWA previews and the device. */
+export async function renderPage(input: RenderInput, profile: PanelProfile = DEFAULT_PROFILE): Promise<RenderedPage> {
+  const png = await rasterize(await buildElement(input, profile), profile);
+  return { png, etag: createHash("sha1").update(png).digest("hex") };
+}

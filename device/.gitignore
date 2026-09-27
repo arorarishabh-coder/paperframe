@@ -1,0 +1,5 @@
+.state/
+frames/
+__pycache__/
+.pytest_cache/
+*.log

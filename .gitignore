@@ -1,0 +1,25 @@
+# Secrets — never commit
+.env*
+!.env.example
+
+# Dependencies & build output
+node_modules/
+web/.next/
+web/out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Python
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Device agent local runs
+device/.state/
+device/frames/
+*.log
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.vscode/

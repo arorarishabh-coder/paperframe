@@ -1,0 +1,16 @@
+# /etc/paperframe/agent.toml: how this frame reaches the server and what hardware it has.
+# Page order, timings, quiet hours, etc. are set in the Paperframe app, not here.
+
+server_url = "https://paperframe.example.com"   # your deployed Paperframe URL (must be https)
+
+display = "waveshare_7in5_v2"   # or "mock" to write frames/*.png instead of driving a panel
+panel = "ws75v2"
+state_dir = "/var/lib/paperframe"
+log_level = "INFO"
+
+# Navigation buttons, wired from GPIO (BCM numbering) to GND. Set to {} for no buttons.
+[buttons]
+up = 5      # previous page
+down = 6    # next page
+left = 13   # previous photo / story
+right = 19  # next photo / story

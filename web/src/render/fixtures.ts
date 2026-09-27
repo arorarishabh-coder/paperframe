@@ -1,0 +1,194 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import type { RenderInput } from "./index";
+import type { Clock, Now } from "./types";
+
+/** Sample data for previews and visual QA — no API keys needed. Mirrors the design file's sample content. */
+const fixture = (f: string) => readFileSync(path.join(process.cwd(), "fixtures", f));
+
+const clock: Clock = {
+  time: "10:30",
+  ampm: "AM",
+  date: "September 22, 2026",
+  weekday: "Tuesday",
+  shortDate: "Tuesday, September 22",
+};
+
+const now: Now = { temp: 61, code: 2, isDay: true, hi: 71, lo: 56, unit: "F" };
+
+function wave(n: number, base: number, amp: number, seed: number, drift: number) {
+  return Array.from({ length: n }, (_, i) => base + amp * Math.sin(i / 7 + seed) + i * drift + amp * 0.35 * Math.sin(i / 2.3 + seed * 2));
+}
+
+export function sampleInputs(): Record<string, RenderInput> {
+  return {
+    home: {
+      type: "home",
+      data: {
+        clock,
+        month: { year: 2026, month: 8, today: 22 },
+        weather: now,
+        portfolio: { total: 284512, changePct: 1.24 },
+        markets: [
+          { name: "S&P 500", changePct: 0.62 },
+          { name: "Nasdaq", changePct: 0.91 },
+          { name: "Dow", changePct: 0.18 },
+        ],
+        topStory: {
+          title: "Fed holds rates steady and signals patience into winter",
+          dek: "Officials want several more months of data before cutting. Mortgage rates eased slightly.",
+        },
+      },
+    },
+    weather: {
+      type: "weather",
+      data: {
+        city: "San Francisco",
+        clock: { ...clock, time: "7:02" },
+        current: { ...now, code: 45, feelsLike: 60 },
+        outlook: "Foggy, clearing by 11 AM",
+        hourly: (
+          [["Now", 61, 45], ["9 AM", 62, 45], ["10", 64, 2], ["11", 66, 2], ["12 PM", 68, 0], ["1", 70, 0], ["2", 71, 0], ["3", 70, 0]] as const
+        ).map(([label, temp, code]) => ({ label, temp, code, isDay: true })),
+        daily: (
+          [["Tue", 71, 56, 2, 5], ["Wed", 74, 57, 0, 0], ["Thu", 69, 55, 2, 10], ["Fri", 65, 54, 61, 80], ["Sat", 63, 53, 45, 30], ["Sun", 67, 54, 2, 0], ["Mon", 72, 56, 0, 0]] as const
+        ).map(([day, hi, lo, code, precip]) => ({ day, hi, lo, code, precip })),
+        details: [
+          { label: "Wind", value: "12 mph W" },
+          { label: "Humidity", value: "82%" },
+          { label: "UV index", value: "6 High" },
+          { label: "Air", value: "42 Good" },
+          { label: "Sunset", value: "7:07" },
+        ],
+      },
+    },
+    photos: {
+      type: "photos",
+      data: { image: fixture("portrait.jpg"), caption: "Collect moments, not things.", clock: { ...clock, time: "9:30" }, weather: now },
+    },
+    "photos-landscape": {
+      type: "photos",
+      data: {
+        image: fixture("landscape.jpg"),
+        caption: "Some places ask nothing of you but to stand still and look.",
+        clock: { ...clock, time: "9:30" },
+        weather: now,
+      },
+    },
+    portfolio: {
+      type: "portfolio",
+      data: {
+        asOf: "10:45 AM",
+        note: "Quotes delayed 15 min",
+        headlines: [
+          "Treasury yields slip as traders weigh a slower pace of rate cuts into year-end",
+          "Chipmakers lag the broader market after a supplier trims its revenue outlook",
+        ],
+        total: 284512,
+        dayChange: 3482,
+        dayChangePct: 1.24,
+        range: "1M",
+        rangeChangePct: 4.8,
+        history: wave(64, 270000, 7000, 0, 190),
+        historyLabels: ["Aug 22", "Sep 1", "Sep 11", "Sep 22"],
+        markets: (
+          [
+            ["S&P 500", "6,612", "+0.62%", true],
+            ["Nasdaq", "22,418", "+0.91%", true],
+            ["Dow Jones", "46,103", "+0.18%", true],
+            ["Russell 2000", "2,410", "−0.34%", false],
+            ["10-yr Treasury", "4.12%", "−0.03", false],
+            ["Bitcoin", "112,340", "+1.80%", true],
+          ] as const
+        ).map(([name, value, change, up], i) => ({ name, value, change, up, spark: wave(24, 0, 8, i * 1.3, up ? 0.9 : -0.9) })),
+        holdings: (
+          [
+            ["AAPL", "Apple", 48210, 0.8], ["VOO", "S&P 500 ETF", 62904, 0.6], ["NVDA", "Nvidia", 41377, 2.9], ["BRK.B", "Berkshire", 18650, -0.2],
+            ["MSFT", "Microsoft", 33812, 1.1], ["AMZN", "Amazon", 21406, 1.4], ["GOOGL", "Alphabet", 19988, 0.9], ["TSLA", "Tesla", 9142, -1.7],
+          ] as const
+        ).map(([symbol, name, value, changePct]) => ({ symbol, name, value, changePct })),
+      },
+    },
+    news: {
+      type: "news",
+      data: {
+        clock,
+        edition: "Morning",
+        stories: [
+          {
+            kicker: "Economy",
+            title: "Fed holds rates steady and signals patience into winter",
+            body: "Policymakers left the benchmark rate unchanged on Tuesday, citing cooling but uneven inflation. The statement dropped language about further tightening, and the chair said the committee wants several more months of data before moving. Markets priced in a cut early next year. Mortgage rates, which track longer-term bonds, eased slightly after the announcement.",
+            image: fixture("news.jpg"),
+          },
+          {
+            kicker: "Technology",
+            title: "First solid-state battery cells ship to automakers",
+            body: "A pilot factory began delivering solid-state cells to two carmakers for road testing, a milestone the industry has chased for a decade. The cells replace liquid electrolyte with a ceramic layer, promising faster charging and lower fire risk. Volumes are small, and the company says mass production is at least three years away, pending durability results.",
+            image: fixture("news2.jpg"),
+          },
+          {
+            kicker: "Science",
+            title: "Deep-sea survey maps a coral reef twice the expected size",
+            body: "Researchers using autonomous submarines have mapped a cold-water coral reef stretching nearly 300 miles along the continental slope, roughly double earlier estimates. The reef sits below 2,000 feet, beyond sunlight, and feeds on drifting particles. Scientists say the find strengthens the case for protecting the area from bottom trawling while they study how it survived.",
+          },
+        ],
+      },
+    },
+  };
+}
+
+/** Worst-case inputs: long text, extreme numbers, empty data. Every page must stay inside the panel with no half-cut lines. */
+export function stressInputs(): Record<string, RenderInput> {
+  const s = sampleInputs();
+  const home = s.home as Extract<RenderInput, { type: "home" }>;
+  const weather = s.weather as Extract<RenderInput, { type: "weather" }>;
+  const photos = s.photos as Extract<RenderInput, { type: "photos" }>;
+  const portfolio = s.portfolio as Extract<RenderInput, { type: "portfolio" }>;
+  const news = s.news as Extract<RenderInput, { type: "news" }>;
+  return {
+    "stress-home": {
+      type: "home",
+      data: {
+        ...home.data,
+        clock: { ...clock, time: "12:58", ampm: "PM", date: "September 30, 2026", weekday: "Wednesday" },
+        month: { year: 2026, month: 7, today: 31 },
+        weather: { ...now, temp: -12, code: 95, hi: 104, lo: -20 },
+        portfolio: { total: 1234567.89, changePct: -12.35 },
+        topStory: {
+          title: "Supreme Court agrees to hear sweeping challenge to federal agency rulemaking powers in landmark case",
+          dek: "The justices will consider whether decades of precedent giving deference to agencies should be overturned, a move that could reshape regulation of everything from air quality to banking and beyond.",
+        },
+      },
+    },
+    "stress-weather": {
+      type: "weather",
+      data: {
+        ...weather.data,
+        city: "Llanfairpwllgwyngyll-on-the-Sea, Anglesey, United Kingdom",
+        current: { ...weather.data.current, temp: 104, hi: 110, lo: 88, feelsLike: 112 },
+        outlook: "Dangerous heat through the evening; stay indoors between noon and 6 PM and drink plenty of water",
+        daily: weather.data.daily.map((d) => ({ ...d, hi: 108, lo: -10, precip: 100 })),
+      },
+    },
+    "stress-photo": {
+      type: "photos",
+      data: {
+        ...photos.data,
+        caption: "Every ordinary Tuesday with you turns out to be the one I keep coming back to, long after the light has gone and the coffee has gone cold.",
+      },
+    },
+    "stress-portfolio": {
+      type: "portfolio",
+      data: {
+        ...portfolio.data,
+        total: 12345678,
+        dayChange: -234567,
+        dayChangePct: -1.87,
+        history: [portfolio.data.total],
+        holdings: portfolio.data.holdings.map((h, i) => (i === 6 ? { ...h, name: "Alphabet Inc. Class A Common Stock", value: 1234567 } : h)),
+      },
+    },
+    "stress-news-empty": { type: "news", data: { ...news.data, stories: [] } },
+  };
+}

@@ -1,0 +1,30 @@
+# Work log
+
+## 2026-09-26 — Phase 0 governance
+- **Action:** Saved PRD, wrote build plan, CLAUDE.md, data contracts, initial Supabase schema + RLS.
+- **Decisions:** Waveshare 7.5" V2 800×480 1-bit; Vercel + R2; Claude Haiku 4.5 for AI; shared server renderer for preview + device.
+- **Flagged:** panel has no touch, so navigation uses GPIO buttons; Reuters RSS is retired; VIX comes from Yahoo; the Sunday deadline is tight.
+- **Status:** Phase 0 done. Blocked for live wiring on: R2 bucket/token, Finnhub key, Anthropic key, Google OAuth client in Supabase.
+
+## 2026-09-26 — Phase 2 renderer
+- **Action:** Scaffolded `web/` (Next 15, TS). Built the shared renderer in `web/src/render/`, following the user's design file `Files/Eink Frame v3.dc.html`, adapted from 1600×1200 to 800×480. Five pages plus a sample-data preview API.
+- **Decisions:** User chose the 7.5" panel (adapt the design) and Home, not Health. Source Serif 4 (fontsource woff). Threshold 190: at 140 the `°` and `%` glyphs broke apart at small sizes. Satori, resvg and sharp must be `serverExternalPackages` (satori's hb.wasm is lost when bundled).
+- **QA:** tsc + eslint + `next build` clean. All six sample PNGs inspected, plus zoomed crops (degree signs, %, reversed "22", holdings rows). Every page is strictly 0/255. `/api/preview/*` returns 200 and the output is byte-identical to the script's.
+- **Open:** device clock overlay; the AI extract length budget (~45 words) for the Briefing.
+
+## 2026-09-26 — Phase 5 device agent
+- **Action:** Built `device/`, a Python 3.11+ agent for Raspberry Pi OS Lite: API client, etag bitmap cache, navigator (auto-advance, manual hold, wall-time photo rotation, pinning), refresh policy (partial, full every 8; clock ticks full hourly), quiet hours, clock overlay, claim/offline screens, GPIO buttons, systemd unit (hardened), `install.sh` (SPI, driver, LEDs off). Also a mock device API and 32 pytest tests.
+- **Contract changes:** added overlays (clock geometry incl. `ampm_baseline`), `item_interval_sec`, `pinned`, `manual_hold_sec`, `timezone`, and 401 → re-register.
+- **Bugs found and fixed in QA:** the first page after the claim screen used a partial refresh (ghosting), so system screen → page now forces a full refresh. Sync redraws during quiet hours are now deferred. Clock AM/PM sat 3px off the server's position, so `ampm_baseline` was added.
+- **QA:** 32/32 tests pass. Ran the real `python -m paperframe` against the mock server: register → claim → five pages cycling, live clock drawn. The claim screen and overlaid frames were inspected visually.
+- **Also:** created `web/.env.local` template (gitignored) and the `prd-qa` QA subagent.
+- **Open:** hardware test on a real Pi; server midnight re-render of the date.
+
+## 2026-09-26 — Storage decision
+- **Decision (user):** drop Cloudflare; photos and bitmaps go in Supabase Storage. R2 vars were removed from `web/.env.local`, and `NEXT_PUBLIC_SITE_URL` + a generated `CRON_SECRET` were added.
+- **Keys present:** Supabase (3), Anthropic, Finnhub. **Pending:** Google OAuth client (goes into the Supabase dashboard).
+
+## 2026-09-27 — QA round 1 remediation
+- **Input:** `docs/qa/QA-2026-09-26-2355.md` (prd-qa: 3 P1, 11 P2, 10 P3, no P0). Key claims spot-checked before fixing (stress renders, RLS, the contract text).
+- **Action:** fixed all P1s except QA-02 (a planning gap, now Phase 1b) and all P2s except QA-09 (needs a decision). Added `render:stress` regression renders. See `docs/qa/REMEDIATION-2026-09-27.md`.
+- **Open for user:** D1–D5 decisions; QA-20 git init.

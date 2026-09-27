@@ -1,0 +1,7 @@
+# Pi scripts and units break with CRLF: keep everything LF in the repo and on checkout.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ttf binary
+*.woff binary
+*.ico binary

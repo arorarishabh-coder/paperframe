@@ -1,0 +1,72 @@
+# Data contracts
+
+## Panel profile
+```json
+{ "id": "ws75v2", "width": 800, "height": 480, "mode": "1bit", "partial": true, "full_refresh_every": 8 }
+```
+
+## Device API (header `Authorization: Bearer <device_token>`)
+
+`POST /api/device/register` (no auth) — body `{ "hw_id": "pi-serial", "panel": "ws75v2", "agent_version": "0.1.0" }`
+→ `{ "device_id": "uuid", "device_token": "…", "claim_code": "482913", "claimed": false }`
+The token is returned once, and the server stores only its sha256 hash. Registering an `hw_id` that already exists issues a new token, invalidates the old one, **and unclaims the device**: `user_id = null`, a fresh `claim_code`, `claimed: false`. The owner must claim it again. So knowing a Pi's serial number never grants access to anyone's data.
+- Claim codes are 6 random digits and expire after 15 minutes (`claim_expires_at`). `POST /api/device/claim` locks a code after 5 wrong attempts.
+- `/register` and `/claim` are rate-limited per IP (e.g. 5 per minute).
+- Status codes: register returns `200`. Item `etag` = lowercase hex sha1 of the PNG. An `image_url` on our own origin requires the bearer token.
+
+`GET /api/device/sync` — send `If-None-Match` with the last response's `ETag` header; the reply is `304` if nothing changed. A `401` means the token was revoked, so the device registers again.
+
+Unclaimed:
+```json
+{ "claimed": false, "claim_code": "482913" }
+```
+
+Claimed:
+```json
+{
+  "claimed": true,
+  "config": {
+    "timezone": "America/Chicago",
+    "auto_advance": true,
+    "page_dwell_sec": 60,
+    "manual_hold_sec": 300,
+    "quiet_hours": { "start": "23:00", "end": "07:00" },
+    "full_refresh_every": 8,
+    "poll_sec": 300,
+    "pinned": { "page": "photos", "item_id": "photo-uuid" }
+  },
+  "pages": [
+    {
+      "type": "home",
+      "dwell_sec": 60,
+      "item_interval_sec": 0,
+      "items": [
+        {
+          "id": "home",
+          "image_url": "/api/device/image/abc.png",
+          "etag": "sha1",
+          "overlays": [
+            { "kind": "clock", "box": [40, 36, 328, 92], "x": 40, "baseline": 116, "ampm_baseline": 118,
+              "size": 104, "weight": 500, "tracking": -3, "ampm_size": 24, "ampm_gap": 6, "align": "left" }
+          ]
+        }
+      ]
+    },
+    { "type": "photos", "item_interval_sec": 780, "items": [{ "id": "photo-uuid", "image_url": "https://…", "etag": "…" }] }
+  ]
+}
+```
+- `pages` order = vertical navigation, and each page's `items` = horizontal navigation (news: each item is one screen of 3 stories).
+- `dwell_sec` (optional) overrides `config.page_dwell_sec` for that page.
+- `item_interval_sec` > 0 rotates that page's items on wall time, even while the page is hidden. Photos use the photo interval. `0` = manual only.
+- `pinned` (nullable) freezes one item on its page and turns off rotation there.
+- `image_url` may be relative to the server URL. The device sends its token only to the server's own origin, never to presigned storage URLs (Supabase Storage signed URLs).
+- `overlays` (optional): regions the device redraws locally. `clock` = erase `box` [x, y, w, h] to paper, then draw the local time (`h:mm`, 12-hour) plus AM/PM in Source Serif 4. With `align: "left"` the text starts at `x`; with `"center"` it is centred in the box. The time's baseline is at `baseline`, and AM/PM sits on `ampm_baseline` (defaults to `baseline`). Ticks each minute via partial refresh.
+- Overlay geometry for each page lives in `web/src/render/overlays.json` (the single source, also read by the mock server).
+- `quiet_hours` (the window may wrap midnight): pages don't change and sync redraws are deferred. The clock keeps ticking with partial refreshes only; any full (flashing) refresh that comes due waits for the first refresh after quiet hours, or a button press. Buttons still work.
+
+`POST /api/device/ack` — `{ "page": "weather", "item_id": "w", "etag": "…", "battery": null, "agent_version": "0.1.0", "log_tail": "…" }` → `204`
+Sent after each content change on the glass (not on clock ticks), best effort.
+
+## Tables (see `supabase/migrations/0001_init.sql`)
+settings · devices · photos · caption_history · portfolio_lots · quotes · news_items · news_prefs · ai_cache · rendered_pages

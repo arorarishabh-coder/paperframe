@@ -1,0 +1,33 @@
+[Unit]
+Description=Paperframe e-ink agent
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=paperframe
+Group=paperframe
+SupplementaryGroups=spi gpio
+WorkingDirectory=/opt/paperframe
+ExecStart=/usr/bin/python3 -m paperframe --config /etc/paperframe/agent.toml
+# lgpio (gpiozero's backend on Bookworm, also used by the Waveshare driver) writes notify
+# files into its working dir; /opt is read-only under ProtectSystem=strict.
+Environment=LG_WD=/var/lib/paperframe
+Environment=PYTHONDONTWRITEBYTECODE=1
+Restart=always
+RestartSec=10
+# Stop cleanly so the panel is put to sleep; the last frame stays on the glass.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+# Hardening: the agent only needs the network, SPI/GPIO, and its state dir.
+StateDirectory=paperframe
+StateDirectoryMode=0700
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/paperframe
+
+[Install]
+WantedBy=multi-user.target

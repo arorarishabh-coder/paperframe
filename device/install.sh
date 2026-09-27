@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Install the Paperframe agent on Raspberry Pi OS Lite (Bookworm).
+#   sudo ./install.sh https://your-paperframe-url
+# Safe to re-run: it upgrades the agent in place and keeps /etc/paperframe/agent.toml.
+set -euo pipefail
+
+SERVER_URL="${1:-}"
+APP_DIR=/opt/paperframe
+CONF_DIR=/etc/paperframe
+SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Waveshare driver revision. After the first successful hardware test, pin this to that commit SHA.
+WAVESHARE_REF="${WAVESHARE_REF:-master}"
+
+if [[ $EUID -ne 0 ]]; then
+  echo "Run with sudo: sudo ./install.sh https://your-paperframe-url" >&2
+  exit 1
+fi
+
+echo "==> Installing system packages"
+apt-get update -qq
+apt-get install -y -qq python3 python3-pil python3-requests python3-gpiozero python3-lgpio python3-spidev python3-numpy git >/dev/null
+
+echo "==> Enabling SPI (the e-ink HAT talks over SPI)"
+if command -v raspi-config >/dev/null; then
+  raspi-config nonint do_spi 0
+fi
+
+echo "==> Creating the paperframe service user"
+if ! id paperframe >/dev/null 2>&1; then
+  useradd --system --no-create-home --shell /usr/sbin/nologin paperframe
+fi
+for g in spi gpio; do
+  getent group "$g" >/dev/null && usermod -aG "$g" paperframe
+done
+
+echo "==> Copying the agent to $APP_DIR"
+install -d "$APP_DIR"
+rm -rf "$APP_DIR/paperframe"
+cp -r "$SRC_DIR/paperframe" "$APP_DIR/"
+find "$APP_DIR/paperframe" -name '__pycache__' -prune -exec rm -rf {} +
+
+echo "==> Fetching the Waveshare e-Paper driver"
+if [[ ! -d "$APP_DIR/waveshare_epd" ]]; then
+  tmp="$(mktemp -d)"
+  git clone -q --depth 1 --filter=blob:none --sparse https://github.com/waveshareteam/e-Paper.git "$tmp/e-Paper"
+  git -C "$tmp/e-Paper" sparse-checkout set RaspberryPi_JetsonNano/python/lib/waveshare_epd
+  if [[ "$WAVESHARE_REF" != "master" ]]; then
+    git -C "$tmp/e-Paper" fetch -q --depth 1 origin "$WAVESHARE_REF" && git -C "$tmp/e-Paper" checkout -q FETCH_HEAD
+  fi
+  echo "   waveshare driver at $(git -C "$tmp/e-Paper" rev-parse --short HEAD)"
+  cp -r "$tmp/e-Paper/RaspberryPi_JetsonNano/python/lib/waveshare_epd" "$APP_DIR/"
+  rm -rf "$tmp"
+fi
+
+echo "==> Writing configuration"
+install -d "$CONF_DIR"
+if [[ ! -f "$CONF_DIR/agent.toml" ]]; then
+  cp "$SRC_DIR/agent.example.toml" "$CONF_DIR/agent.toml"
+  if [[ -n "$SERVER_URL" ]]; then
+    sed -i "s#^server_url = .*#server_url = \"${SERVER_URL%/}\"#" "$CONF_DIR/agent.toml"
+  else
+    echo "   !! No server URL given. Edit $CONF_DIR/agent.toml and set server_url." >&2
+  fi
+fi
+chmod 644 "$CONF_DIR/agent.toml"
+
+echo "==> Turning the board LEDs off at boot"
+cat > /etc/systemd/system/paperframe-leds.service <<'EOF'
+[Unit]
+Description=Paperframe: switch board LEDs off
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'for l in /sys/class/leds/*; do echo none > "$l/trigger" 2>/dev/null; echo 0 > "$l/brightness" 2>/dev/null; done; true'
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+echo "==> Installing and starting the service"
+cp "$SRC_DIR/systemd/paperframe.service" /etc/systemd/system/paperframe.service
+systemctl daemon-reload
+systemctl enable --now paperframe-leds.service
+systemctl enable paperframe.service
+systemctl restart paperframe.service
+
+echo
+echo "Done. The frame will show a 6-digit code: enter it in the Paperframe app under Device."
+echo "Logs:   journalctl -u paperframe -f"
+echo "Config: $CONF_DIR/agent.toml"
+echo "Note: if SPI was just enabled for the first time, reboot once (sudo reboot)."

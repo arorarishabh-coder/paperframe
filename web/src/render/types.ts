@@ -1,0 +1,61 @@
+export type PageType = "home" | "weather" | "photos" | "portfolio" | "news";
+
+export type WeatherIcon = "clear" | "clear-night" | "partly" | "cloudy" | "fog" | "drizzle" | "rain" | "snow" | "storm";
+
+/** Local clock at render time. The device may redraw the time in place between syncs. */
+export type Clock = {
+  time: string; // "10:30"
+  ampm: string; // "AM"
+  date: string; // "September 22, 2026"
+  weekday: string; // "Tuesday"
+  shortDate: string; // "Tuesday, September 22"
+};
+
+export type Now = { temp: number; code: number; isDay: boolean; hi: number; lo: number; unit: "F" | "C" };
+
+export type HomeData = {
+  clock: Clock;
+  month: { year: number; month: number; today: number }; // month 0-11
+  weather: Now;
+  portfolio: { total: number; changePct: number };
+  markets: { name: string; changePct: number }[]; // 3
+  topStory: { title: string; dek: string };
+};
+
+export type WeatherData = {
+  city: string;
+  clock: Clock;
+  current: Now & { feelsLike: number };
+  outlook: string; // AI one-liner, e.g. "Foggy, clearing by 11 AM"
+  hourly: { label: string; temp: number; code: number; isDay: boolean }[]; // 8
+  daily: { day: string; hi: number; lo: number; code: number; precip: number }[]; // 7; precip = max chance %
+  details: { label: string; value: string }[]; // 5
+};
+
+export type PhotoData = {
+  image: Buffer; // original upload; renderer crops + dithers
+  caption: string;
+  clock: Clock;
+  weather: Now;
+};
+
+export type PortfolioData = {
+  asOf: string; // "10:45 AM"
+  total: number;
+  dayChange: number;
+  dayChangePct: number;
+  range: "1D" | "1W" | "1M" | "YTD" | "1Y";
+  rangeChangePct: number;
+  history: number[]; // portfolio value over the range
+  historyLabels: string[]; // 4 evenly spaced dates
+  markets: { name: string; value: string; change: string; up: boolean; spark: number[] }[]; // 6
+  holdings: { symbol: string; name: string; value: number; changePct: number }[]; // 8
+  headlines: string[]; // up to 2 market headlines (PRD §7)
+  note: string; // data provenance, e.g. "Closing prices · Finnhub" — written by the quotes job
+};
+
+export type NewsData = {
+  clock: Clock;
+  edition: string; // "Morning"
+  stories: { kicker: string; title: string; body: string; image?: Buffer }[]; // 3
+};
