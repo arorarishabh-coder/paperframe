@@ -1,0 +1,108 @@
+"use server";
+
+import sharp, { type Metadata } from "sharp";
+import { revalidatePath } from "next/cache";
+import { attempt, requireUser } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const EXT = /^(jpg|jpeg|png|webp|heic|heif)$/;
+const thumbPath = (uid: string, id: string) => `${uid}/${id}/thumb.webp`;
+
+/**
+ * Called after the browser uploaded `<uid>/<id>/original.<ext>` to Storage.
+ * Verifies the image is readable (the frame renderer needs it), makes a thumbnail, records the photo.
+ */
+export async function addPhoto(id: string, ext: string) {
+  return attempt(async () => {
+    const { supabase, user } = await requireUser();
+    if (!UUID.test(id) || !EXT.test(ext)) throw new Error("That upload doesn't look right. Try again.");
+    const original = `${user.id}/${id}/original.${ext}`;
+    const admin = createAdminClient();
+
+    const { data: blob, error } = await admin.storage.from("photos").download(original);
+    if (error || !blob) throw new Error("The upload didn't finish. Try again.");
+    const input = Buffer.from(await blob.arrayBuffer());
+
+    let meta: Metadata;
+    let thumb: Buffer;
+    try {
+      const img = sharp(input).rotate(); // honour EXIF orientation
+      meta = await sharp(input).metadata();
+      thumb = await img.resize(640, 640, { fit: "inside", withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
+    } catch {
+      await admin.storage.from("photos").remove([original]);
+      throw new Error("This photo format can't be shown on the frame. Use JPEG or PNG (iPhone: Settings → Camera → Formats → Most Compatible).");
+    }
+    const swapped = (meta.orientation ?? 1) >= 5; // 90° rotations swap width/height
+    await admin.storage.from("photos").upload(thumbPath(user.id, id), thumb, { contentType: "image/webp", upsert: true });
+
+    const { data: last } = await supabase.from("photos").select("position").order("position", { ascending: false }).limit(1);
+    const { error: e2 } = await supabase.from("photos").insert({
+      id,
+      user_id: user.id,
+      original_path: original,
+      width: swapped ? meta.height : meta.width,
+      height: swapped ? meta.width : meta.height,
+      position: (last?.[0]?.position ?? -1) + 1,
+    });
+    if (e2) {
+      await admin.storage.from("photos").remove([original, thumbPath(user.id, id)]);
+      throw new Error("Couldn't save the photo. Try again.");
+    }
+    revalidatePath("/app/photos");
+  });
+}
+
+export async function deletePhoto(id: string) {
+  return attempt(async () => {
+    const { supabase, user } = await requireUser();
+    const { data: row } = await supabase.from("photos").select("original_path").eq("id", id).maybeSingle();
+    if (!row) throw new Error("Photo not found.");
+    await supabase.storage.from("photos").remove([row.original_path, thumbPath(user.id, id)]); // storage RLS: own folder only
+    const { error } = await supabase.from("photos").delete().eq("id", id);
+    if (error) throw new Error("Couldn't delete the photo. Try again.");
+    revalidatePath("/app/photos");
+  });
+}
+
+/** Swap with the neighbour above (-1) or below (+1). */
+export async function movePhoto(id: string, dir: -1 | 1) {
+  return attempt(async () => {
+    const { supabase } = await requireUser();
+    const { data: rows } = await supabase.from("photos").select("id, position").order("position").order("created_at");
+    const list = rows ?? [];
+    const i = list.findIndex((r) => r.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    // Rewrite positions as 0..n-1 with the pair swapped, which also repairs any gaps or ties.
+    const order = list.map((r) => r.id);
+    [order[i], order[j]] = [order[j], order[i]];
+    await Promise.all(order.map((pid, pos) => supabase.from("photos").update({ position: pos }).eq("id", pid)));
+    revalidatePath("/app/photos");
+  });
+}
+
+/** Pin one photo (the frame shows only it) or unpin with null. The composite FK only allows your own photo. */
+export async function pinPhoto(id: string | null) {
+  return attempt(async () => {
+    const { supabase, user } = await requireUser();
+    const { error } = await supabase.from("settings").update({ pinned_photo_id: id }).eq("user_id", user.id);
+    if (error) throw new Error("Couldn't pin that photo.");
+    revalidatePath("/app/photos");
+  });
+}
+
+export async function saveCaption(id: string, caption: string, locked: boolean) {
+  return attempt(async () => {
+    const { supabase } = await requireUser();
+    const text = caption.trim().replace(/\s+/g, " ");
+    if (text.length > 120) throw new Error("Keep captions to 120 characters so they fit on the frame.");
+    const { error } = await supabase
+      .from("photos")
+      .update({ caption: text || null, caption_id: text ? "user" : null, caption_locked: locked && !!text })
+      .eq("id", id);
+    if (error) throw new Error("Couldn't save the caption. Try again.");
+    revalidatePath("/app/photos");
+  });
+}
