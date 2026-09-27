@@ -1,17 +1,53 @@
-import styles from "../home.module.css";
+import { requireUser } from "@/lib/auth";
+import { ensureSettings } from "@/lib/settings";
+import { NEWS_SOURCES } from "@/lib/news-sources";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { SettingsForm } from "./settings-form";
+import { AccountCard, PeopleCard } from "./cards";
+import ui from "../ui.module.css";
 
 export const metadata = { title: "Settings · Paperframe" };
 
-export default function Page() {
+export default async function SettingsPage() {
+  const { supabase, user, isAdmin } = await requireUser();
+  await ensureSettings(user.id);
+  const [{ data: s }, { data: prefs }] = await Promise.all([
+    supabase.from("settings").select("*").eq("user_id", user.id).single(),
+    supabase.from("news_prefs").select("source, enabled"),
+  ]);
+  if (!s) throw new Error("Couldn't load your settings.");
+  const disabled = new Set((prefs ?? []).filter((p) => !p.enabled).map((p) => p.source));
+  const invites = isAdmin ? ((await createAdminClient().from("allowed_emails").select("email, note").order("added_at")).data ?? []) : [];
+
   return (
-    <div className={styles.home}>
+    <div className={ui.page}>
       <section>
-        <h1 className={styles.title}>Settings</h1>
-        <p className={styles.sub}>Location, units, page order and timing, quiet hours, caption style, news sources, and your frame and account.</p>
+        <h1 className={ui.title}>Settings</h1>
+        <p className={ui.lede}>How your frame looks and behaves. Changes reach the frame at its next check-in, within 5 minutes.</p>
       </section>
-      <section className={styles.device}>
-        <p className={styles.deviceHelp}>This screen arrives in the next build.</p>
-      </section>
+      <SettingsForm
+        initial={{
+          city: s.city,
+          lat: s.lat,
+          lon: s.lon,
+          units: s.units,
+          timezone: s.timezone,
+          page_order: s.page_order,
+          pages_enabled: s.pages_enabled,
+          auto_advance: s.auto_advance,
+          page_dwell_sec: s.page_dwell_sec,
+          photo_interval_min: Math.round(s.photo_interval_sec / 60),
+          quiet_enabled: !!(s.quiet_start && s.quiet_end),
+          quiet_start: (s.quiet_start ?? "23:00").slice(0, 5),
+          quiet_end: (s.quiet_end ?? "07:00").slice(0, 5),
+          quote_style: s.quote_style,
+          ai_tone: s.ai_tone,
+          news_sources: NEWS_SOURCES.map((n) => n.id).filter((id) => !disabled.has(id)),
+        }}
+        timezones={Intl.supportedValuesOf("timeZone")}
+      />
+      {isAdmin ? <PeopleCard ownerEmail={user.email ?? ""} invites={invites} /> : null}
+      <AccountCard email={user.email ?? ""} />
     </div>
   );
 }

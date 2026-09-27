@@ -35,3 +35,5 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+input[type="range"] { accent-color: var(--ink); }
