@@ -41,3 +41,7 @@
 - **Bug found and fixed:** auth redirects used the server bind address (`0.0.0.0`), which would break sign-in, especially from a phone. Added `requestOrigin()` from the Host header.
 - **QA:** tsc/eslint/build clean. Routes checked: guard redirects, preserved `next`, open-redirect blocked, sign-out rejects GET. Browser (desktop + 390px phone): no overflow, service worker active, the Google button hands off to Supabase authorize with the right return path. Supabase returns 400 there because the Google provider isn't enabled yet.
 - **Blocked on user:** enable Google in Supabase; add `SUPABASE_DB_URL` to apply the schema.
+
+## 2026-09-27 — Google sign-in live
+- **Setup issues fixed with the user:** Supabase first had a client *name* and a password in the ID/secret fields; it then still pointed at an older Google client, which caused `redirect_uri_mismatch`. The user switched to a dedicated client, and the fix was confirmed by polling Google's authorize flow (accepted after ~8 min of propagation).
+- **Verified:** real Google sign-in from the browser. The Supabase admin API shows 1 user (provider google, email confirmed); the user landed on /app.

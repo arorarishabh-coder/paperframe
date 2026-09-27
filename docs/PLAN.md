@@ -27,7 +27,7 @@ Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
 - [x] Next.js app + PWA manifest/service worker (installable; offline screen; icons from the panel renderer)
 - [x] Google sign-in flow: `/login`, `/auth/callback` (PKCE code exchange, safe `next`), POST-only `/auth/signout`, session middleware guarding `/app`
 - [x] App shell: header nav / phone tab bar, Home with frame status + swipe preview of the 5 pages; section stubs
-- [ ] Google provider enabled in Supabase (user) → verify a real sign-in end to end
+- [x] Google provider enabled; real sign-in verified end to end 2026-09-27 (user created via Google, email confirmed)
 - [ ] Apply `0001_init.sql` (needs `SUPABASE_DB_URL` in `.env.local`)
 - [ ] Supabase Storage `photos` bucket + RLS + signed upload
 
