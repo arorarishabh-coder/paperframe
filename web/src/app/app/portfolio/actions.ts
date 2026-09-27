@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { attempt, requireUser, UserError } from "@/lib/auth";
+import { queueRender } from "@/lib/data/queue-render";
 
 export type LotInput = { ticker: string; shares: string; cost_basis: string; account_label: string };
 
@@ -30,6 +31,7 @@ export async function addLot(input: LotInput) {
     const { supabase, user } = await requireUser();
     const { error } = await supabase.from("portfolio_lots").insert({ ...lot, user_id: user.id });
     if (error) throw new UserError("Couldn't add that holding. Try again.");
+    queueRender(user.id);
     revalidatePath("/app/portfolio");
   });
 }
@@ -38,9 +40,10 @@ export async function updateLot(id: string, input: LotInput) {
   return attempt(async () => {
     checkId(id);
     const lot = parse(input);
-    const { supabase } = await requireUser();
+    const { supabase, user } = await requireUser();
     const { data, error } = await supabase.from("portfolio_lots").update(lot).eq("id", id).select("id");
     if (error || !data?.length) throw new UserError("Couldn't update that holding.");
+    queueRender(user.id);
     revalidatePath("/app/portfolio");
   });
 }
@@ -49,9 +52,10 @@ export async function setLotHidden(id: string, hidden: boolean) {
   return attempt(async () => {
     checkId(id);
     if (typeof hidden !== "boolean") throw new UserError("Invalid request.");
-    const { supabase } = await requireUser();
+    const { supabase, user } = await requireUser();
     const { error } = await supabase.from("portfolio_lots").update({ hidden }).eq("id", id);
     if (error) throw new UserError("Couldn't change that holding.");
+    queueRender(user.id);
     revalidatePath("/app/portfolio");
   });
 }
@@ -59,9 +63,10 @@ export async function setLotHidden(id: string, hidden: boolean) {
 export async function deleteLot(id: string) {
   return attempt(async () => {
     checkId(id);
-    const { supabase } = await requireUser();
+    const { supabase, user } = await requireUser();
     const { error } = await supabase.from("portfolio_lots").delete().eq("id", id);
     if (error) throw new UserError("Couldn't delete that holding.");
+    queueRender(user.id);
     revalidatePath("/app/portfolio");
   });
 }

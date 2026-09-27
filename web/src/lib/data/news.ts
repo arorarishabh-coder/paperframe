@@ -3,6 +3,7 @@ import { XMLParser } from "fast-xml-parser";
 import { NEWS_SOURCES } from "@/lib/news-sources";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { digestStory } from "./ai";
+import { safeFetch } from "./safe-fetch";
 
 const KEEP = 40; // PRD §8
 const UA = { "User-Agent": "Mozilla/5.0 (Paperframe e-ink frame; personal use)" };
@@ -17,20 +18,27 @@ const text = (v: unknown): string => {
   if (typeof v === "object" && "#text" in (v as object)) return String((v as Record<string, unknown>)["#text"]);
   return "";
 };
+const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "'", lsquo: "'", rdquo: '"', ldquo: '"', ndash: "–", mdash: "—", hellip: "…" };
+/** Decode named, decimal and hex entities (QA-85: "&#x27;" must not show literally). */
+const decodeEntities = (s: string) =>
+  s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === "#") {
+      const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : " ";
+    }
+    return NAMED[e.toLowerCase()] ?? " ";
+  });
 const stripHtml = (s: string) =>
-  s
-    .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;|&apos;|&#8217;|&rsquo;/g, "'")
-    .replace(/&#8220;|&#8221;|&ldquo;|&rdquo;/g, '"')
-    .replace(/&#8211;|&ndash;/g, "–")
-    .replace(/&#8212;|&mdash;/g, "—")
-    .replace(/&[a-z]+;|&#\d+;/gi, " ")
+  decodeEntities(s.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " "))
     .replace(/\s+/g, " ")
     .trim();
+const isHttpUrl = (u: string) => {
+  try {
+    return ["http:", "https:"].includes(new URL(u).protocol);
+  } catch {
+    return false;
+  }
+};
 
 function imageOf(item: Record<string, unknown>): string | null {
   const pick = (v: unknown): string | null => {
@@ -70,7 +78,7 @@ async function fetchFeed(src: (typeof NEWS_SOURCES)[number]): Promise<FeedItem[]
         published_at: date && !isNaN(date.getTime()) ? date.toISOString() : null,
       };
     })
-    .filter((i) => i.url.startsWith("http") && i.title.length > 10);
+    .filter((i) => isHttpUrl(i.url) && i.title.length > 10);
 }
 
 /** Two headlines about the same story (different outlets) share most of their significant words. */
@@ -87,9 +95,10 @@ function similar(a: string, b: string): boolean {
 /** The article's own paragraphs, so summaries are grounded in the story, not just the teaser. */
 async function articleText(url: string): Promise<string> {
   try {
-    const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(12000), cache: "no-store" });
-    if (!res.ok) return "";
-    const html = await res.text();
+    // Only the news sites themselves, HTML only, at most 3 MB (QA-70).
+    const body = await safeFetch(url, { maxBytes: 3_000_000, types: /text\/html|application\/xhtml/i });
+    if (!body) return "";
+    const html = body.toString("utf8");
     const paras = [...html.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)].map((m) => stripHtml(m[1])).filter((p) => p.length > 60);
     return paras.join("\n").slice(0, 12000);
   } catch {

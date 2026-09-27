@@ -11,7 +11,7 @@ E-ink frame (Pi + Waveshare 7.5" 800×480 B/W) + Next.js PWA. Spec: `docs/PRD.md
 ## Guardrails
 - Invite-only: every signed-in surface (pages via `/app` layout, session APIs) must check `isAllowed()` from `web/src/lib/access.ts`.
 - Secrets only in env vars (`.env.local`, Vercel env). Never commit keys; `.env*` is gitignored.
-- AI calls server-side only (Anthropic, `claude-haiku-4-5-20251001`). Cache every AI output (weather brief 6h, news summary by URL, captions persisted).
+- AI calls server-side only (Anthropic, `claude-haiku-4-5`, the current alias). Cache every AI output (weather brief 6h, news summary by URL, captions persisted).
 - Every user table has RLS `user_id = auth.uid()`. Device endpoints auth via hashed device token, never the user session.
 - Design source of truth: `Files/Eink Frame v3.dc.html` (drawn at 1600×1200; we adapt it to 800×480). Source Serif 4 only, 1px hairline rules, tracked small-caps labels, outline icons, dithered photos, tones from dot patterns — never grey or colour. Minimum text 12px; the 1-bit threshold is 190 so thin serif strokes survive.
 - Captions: never reuse a caption for the same user (unique constraint in `caption_history`).
@@ -25,5 +25,5 @@ E-ink frame (Pi + Waveshare 7.5" 800×480 B/W) + Next.js PWA. Spec: `docs/PRD.md
 - `cd device && python -m pytest -q`.
 - After any schema change: `cd web && npm run db:migrate && npm run db:rls-check` (live security test, always rolled back).
 - After app screen changes: run a server on :3002 (`NEXT_DIST_DIR=.next-e2e`), then `E2E_BASE=http://127.0.0.1:3002 npm run e2e:ui` (see headers in `web/scripts/e2e-ui/`).
-- After data-job/render changes: `E2E_BASE=http://127.0.0.1:3002 npm run e2e:live` (real APIs + a few cents of Claude; never touches real users' data). Tests must use fake tickers/URLs, never real symbols.
+- After data-job/render changes: `E2E_BASE=http://127.0.0.1:3002 npm run e2e:live` (real APIs + a few cents of Claude). It runs jobs scoped to its own test user (`?user=`), at its own location, and removes its snapshot and tickers afterwards. Every other test uses fake tickers/URLs only (ZZ*, example.invalid) and must never write into real users' data or change real frames.
 - After device API changes: run a server, then `E2E_BASE=http://127.0.0.1:<port> npm run e2e:device` (real agent ↔ real API; cleans up after itself).

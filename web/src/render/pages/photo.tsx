@@ -60,9 +60,12 @@ export function PhotoPage({
           <Heart width={18} />
         </div>
 
-        <div style={{ display: "flex", width: "100%", flexDirection: "column", marginTop: "auto" }}>
-          <HRule mb={18} />
-        </div>
+        {/* QA-80: the bottom rule only frames the weather; without weather there's nothing under it. */}
+        {weather && cond ? (
+          <div style={{ display: "flex", width: "100%", flexDirection: "column", marginTop: "auto" }}>
+            <HRule mb={18} />
+          </div>
+        ) : null}
         {weather && cond ? (
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <Icon name={cond.icon} width={46} stroke={1.75} />

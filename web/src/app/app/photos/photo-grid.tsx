@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { deletePhoto, movePhoto, pinPhoto, saveCaption } from "./actions";
+import { regenerateCaption } from "../live-actions";
 import ui from "../ui.module.css";
 import styles from "./photos.module.css";
 
@@ -160,6 +161,11 @@ function PhotoCard({
         {!editing ? (
           <button type="button" className={ui.btnSmall} disabled={pending} onClick={() => setEditing(true)} aria-label={`Edit caption of photo ${index + 1}`}>
             Caption
+          </button>
+        ) : null}
+        {!editing && !photo.caption_locked ? (
+          <button type="button" className={ui.btnSmall} disabled={pending} onClick={() => run(() => regenerateCaption(photo.id))} aria-label={`New AI caption for photo ${index + 1}`}>
+            {pending ? "Writing…" : "New caption"}
           </button>
         ) : null}
         <button

@@ -1,10 +1,16 @@
 import { requirePageUser } from "@/lib/auth";
 import { ensureSettings } from "@/lib/settings";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { queueRender } from "@/lib/data/queue-render";
+import { isUsable, loadSnapshot } from "@/lib/data/weather";
 import { FrameCard, type Frame } from "./frame-card";
-import { PagePreview } from "./page-preview";
+import { PagePreview, type Slide } from "./page-preview";
+import { WeatherCard } from "./weather-card";
 import styles from "./home.module.css";
 
 export const metadata = { title: "Home · Paperframe" };
+
+const LABELS: Record<string, string> = { home: "Home", weather: "Weather", photos: "Photo", portfolio: "Portfolio", news: "Briefing" };
 
 export default async function Home() {
   const { supabase, user } = await requirePageUser();
@@ -18,6 +24,26 @@ export default async function Home() {
   const frame = (frames?.[0] as Frame | undefined) ?? null;
   const settings = await ensureSettings(user.id);
   const pages = settings.page_order.filter((p) => settings.pages_enabled.includes(p));
+
+  // Weather card: this user's snapshot (read server-side; snapshots aren't client-readable).
+  const snap = settings.lat != null && settings.lon != null ? await loadSnapshot(settings.lat, settings.lon, settings.units) : null;
+  const weather = snap && isUsable(snap) ? { outlook: snap.text?.outlook ?? null, brief: snap.text?.brief ?? null, fetchedAt: snap.fetched_at } : null;
+
+  // Preview: the user's own rendered pages, in frame order (QA-68). None yet → draw them now.
+  const { data: rows } = await createAdminClient().from("rendered_pages").select("page, item_id, etag").eq("user_id", user.id);
+  const { data: photoOrder } = await supabase.from("photos").select("id").order("position").order("created_at");
+  const rank = new Map((photoOrder ?? []).map((p, i) => [p.id as string, i]));
+  const slides: Slide[] = pages.flatMap((page) =>
+    (rows ?? [])
+      .filter((r) => r.page === page)
+      .sort((a, b) => (page === "photos" ? (rank.get(a.item_id) ?? 1e9) - (rank.get(b.item_id) ?? 1e9) : a.item_id.localeCompare(b.item_id, "en", { numeric: true })))
+      .map((r, i, list) => ({
+        key: `${page}/${r.item_id}`,
+        label: list.length > 1 ? `${LABELS[page]} ${i + 1}` : LABELS[page],
+        src: `/api/frame/image/${page}/${encodeURIComponent(r.item_id)}?v=${r.etag.slice(0, 8)}`,
+      })),
+  );
+  if (!slides.length) queueRender(user.id, { weather: true });
 
   return (
     <div className={styles.home}>
@@ -33,14 +59,18 @@ export default async function Home() {
         <FrameCard frame={frame} />
       </section>
 
+      <WeatherCard city={settings.city} weather={weather} />
+
       <section aria-labelledby="preview-h">
         <div className={styles.sectionHead}>
           <div className="label" id="preview-h">
             Preview
           </div>
-          <span className={styles.note}>Sample data until live weather, quotes and news are connected</span>
+          <span className={styles.note}>
+            {slides.length ? "Exactly what your frame shows" : "Your pages are being drawn. Refresh in a minute; until then, sample pages"}
+          </span>
         </div>
-        <PagePreview pages={pages} />
+        <PagePreview slides={slides.length ? slides : undefined} pages={pages} />
       </section>
     </div>
   );

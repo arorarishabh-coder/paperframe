@@ -28,6 +28,13 @@ export function floydSteinberg(px: Uint8Array, width: number, height: number): U
  * page threshold leaves it untouched.
  */
 export async function prepareImage(input: Buffer, width: number, height: number): Promise<string> {
+  return pngDataUri(await ditherToPng(input, width, height));
+}
+
+export const pngDataUri = (png: Buffer) => `data:image/png;base64,${png.toString("base64")}`;
+
+/** Crop/scale/dither a photo to an exact box; returns a strict 0/255 PNG (stored once per photo). */
+export async function ditherToPng(input: Buffer, width: number, height: number): Promise<Buffer> {
   const { data } = await sharp(input)
     .rotate() // honour EXIF orientation
     .resize(width, height, { fit: "cover", position: sharp.strategy.attention })
@@ -38,10 +45,9 @@ export async function prepareImage(input: Buffer, width: number, height: number)
     .toBuffer({ resolveWithObject: true });
 
   const dithered = floydSteinberg(new Uint8Array(data), width, height);
-  const png = await sharp(Buffer.from(dithered), { raw: { width, height, channels: 1 } })
-    .png()
+  return sharp(Buffer.from(dithered), { raw: { width, height, channels: 1 } })
+    .png({ compressionLevel: 9 })
     .toBuffer();
-  return `data:image/png;base64,${png.toString("base64")}`;
 }
 
 /** Final pass: flatten a rendered page to a 2-colour PNG. */

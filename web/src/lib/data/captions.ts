@@ -6,16 +6,32 @@ import { captionPhoto } from "./ai";
 
 /** Stable id for a caption's wording, so "never reuse a caption" is checked on meaning, not spacing/case. */
 export const captionId = (text: string) =>
-  "ai:" + createHash("sha1").update(text.toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim()).digest("hex").slice(0, 16);
+  "ai:" +
+  createHash("sha1")
+    // Unicode-aware (QA-84): letters/digits of any script survive; punctuation, symbols and case don't matter.
+    .update(text.normalize("NFKC").toLowerCase().replace(/[\p{P}\p{S}]/gu, "").replace(/\s+/g, " ").trim())
+    .digest("hex")
+    .slice(0, 16);
+
+const MAX_ATTEMPTS = 3;
 
 /**
  * Caption photos that have none (and aren't locked). PRD §6: fits the photo, in the user's style,
  * never reusing a caption for that user; the caption_history primary key enforces it.
  */
-export async function captionPending(maxPhotos = 6, onlyPhotoId?: string): Promise<{ captioned: number; errors: string[] }> {
+export async function captionPending(maxPhotos = 6, onlyPhotoId?: string, userId?: string): Promise<{ captioned: number; succeeded: number; errors: string[] }> {
   const db = createAdminClient();
-  let q = db.from("photos").select("id, user_id, original_path").is("caption", null).eq("caption_locked", false).order("created_at").limit(maxPhotos);
+  // Newest first, and photos that keep failing are skipped after 3 tries (QA-72).
+  let q = db
+    .from("photos")
+    .select("id, user_id, original_path, caption_attempts")
+    .is("caption", null)
+    .eq("caption_locked", false)
+    .lt("caption_attempts", MAX_ATTEMPTS)
+    .order("created_at", { ascending: false })
+    .limit(maxPhotos);
   if (onlyPhotoId) q = q.eq("id", onlyPhotoId);
+  if (userId) q = q.eq("user_id", userId);
   const { data: photos } = await q;
   const errors: string[] = [];
   let captioned = 0;
@@ -30,6 +46,7 @@ export async function captionPending(maxPhotos = 6, onlyPhotoId?: string): Promi
       const { data: recent } = await db.from("caption_history").select("caption").eq("user_id", p.user_id).order("used_at", { ascending: false }).limit(30);
       const avoid = (recent ?? []).map((r) => r.caption);
 
+      let done = false;
       for (let attempt = 0; attempt < 3; attempt++) {
         const out = await captionPhoto(jpeg.toString("base64"), s?.quote_style ?? "mixed", s?.ai_tone ?? "warm", avoid);
         const id = captionId(out.caption);
@@ -42,11 +59,14 @@ export async function captionPending(maxPhotos = 6, onlyPhotoId?: string): Promi
         // Only fill it if the user hasn't written or locked one meanwhile.
         await db.from("photos").update({ caption: out.caption, caption_id: id, subject: out.subject }).eq("id", p.id).is("caption", null).eq("caption_locked", false);
         captioned++;
+        done = true;
         break;
       }
+      if (!done) throw new Error("no unused caption after 3 tries");
     } catch (e) {
       errors.push(`${p.id}: ${(e as Error).message}`);
+      await db.from("photos").update({ caption_attempts: (p.caption_attempts ?? 0) + 1, caption_error: (e as Error).message.slice(0, 300) }).eq("id", p.id);
     }
   }
-  return { captioned, errors };
+  return { captioned, succeeded: captioned, errors };
 }

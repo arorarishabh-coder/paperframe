@@ -41,8 +41,14 @@ export async function yahooChart(ticker: string, range = "1mo"): Promise<Chart> 
     name: meta.shortName ?? meta.longName ?? null,
     last: meta.regularMarketPrice ?? series.at(-1)?.close ?? null,
     // NOT meta.chartPreviousClose: that's the close before the whole range (a month ago).
-    // The last bar is the latest session (partial while trading), so "previous close" is the one before it.
-    prevClose: series.at(-2)?.close ?? null,
+    // Normally the last bar is the latest session, so the previous close is the bar before it; if
+    // Yahoo hasn't added today's bar yet (QA-79), the last bar itself is the previous close.
+    prevClose: (() => {
+      const marketDay = meta.regularMarketTime ? new Date(meta.regularMarketTime * 1000).toISOString().slice(0, 10) : null;
+      const lastBar = series.at(-1);
+      if (marketDay && lastBar && lastBar.day < marketDay) return lastBar.close;
+      return series.at(-2)?.close ?? null;
+    })(),
     closes: series,
   };
 }
@@ -57,21 +63,26 @@ async function finnhubQuote(ticker: string): Promise<{ last: number; prevClose: 
 async function finnhubHeadlines(): Promise<string[]> {
   const key = process.env.FINNHUB_API_KEY;
   if (!key) return [];
-  const items = (await getJson(`https://finnhub.io/api/v1/news?category=general&token=${key}`)) as { headline: string; datetime: number }[];
-  return items
+  const raw = (await getJson(`https://finnhub.io/api/v1/news?category=general&token=${key}`)) as { headline: string; datetime: number }[];
+  const items = raw
     .sort((a, b) => b.datetime - a.datetime)
     .map((n) => n.headline.trim())
-    .filter((h) => h.length >= 20 && h.length <= 90) // fits one line on the frame
-    .slice(0, 2);
+    .filter((h) => h.length >= 20 && h.length <= 90);
+  // Prefer headlines that fit the frame's line without an ellipsis (~62 chars, QA-82).
+  const short = items.filter((h) => h.length <= 62);
+  return (short.length >= 2 ? short : [...short, ...items.filter((h) => h.length > 62)]).slice(0, 2);
 }
 
 /** Refresh every ticker anyone holds, plus the six market indices. */
-export async function refreshQuotes(): Promise<{ tickers: number; errors: string[] }> {
+export async function refreshQuotes(opts: { userId?: string } = {}): Promise<{ tickers: number; succeeded: number; errors: string[] }> {
   const db = createAdminClient();
-  const { data: lots } = await db.from("portfolio_lots").select("ticker");
+  let lotQuery = db.from("portfolio_lots").select("ticker");
+  if (opts.userId) lotQuery = lotQuery.eq("user_id", opts.userId);
+  const { data: lots } = await lotQuery;
   const held = [...new Set((lots ?? []).map((l) => l.ticker as string))];
   const all = [...held, ...INDICES.map((i) => i.symbol)];
   const errors: string[] = [];
+  let succeeded = 0;
   const now = new Date().toISOString();
 
   for (const ticker of all) {
@@ -100,14 +111,16 @@ export async function refreshQuotes(): Promise<{ tickers: number; errors: string
       if (chart?.closes.length) {
         await db.from("quote_history").upsert(chart.closes.map((c) => ({ ticker, day: c.day, close: c.close })), { onConflict: "ticker,day" });
       }
+      succeeded++;
     } catch (e) {
       errors.push(`${ticker}: ${(e as Error).message}`);
     }
   }
 
-  // Drop quotes and history for tickers nobody holds any more (indices always stay).
+  // Drop quotes and history for tickers nobody holds any more (indices always stay). Only on a
+  // global run: a one-user run doesn't know what others hold.
   const { data: stored } = await db.from("quotes").select("ticker");
-  const orphans = (stored ?? []).map((r) => r.ticker as string).filter((t) => !all.includes(t));
+  const orphans = opts.userId ? [] : (stored ?? []).map((r) => r.ticker as string).filter((t) => !all.includes(t));
   if (orphans.length) {
     await db.from("quotes").delete().in("ticker", orphans);
     await db.from("quote_history").delete().in("ticker", orphans);
@@ -119,5 +132,5 @@ export async function refreshQuotes(): Promise<{ tickers: number; errors: string
   } catch (e) {
     errors.push(`headlines: ${(e as Error).message}`);
   }
-  return { tickers: all.length, errors };
+  return { tickers: all.length, succeeded, errors };
 }

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { attempt, requireUser, UserError } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { withFreshClaimCode } from "@/lib/device/claim-code";
+import { queueRender } from "@/lib/data/queue-render";
 import { NEWS_SOURCES } from "@/lib/news-sources";
 import { PAGES, TONES } from "@/lib/settings-options";
 
@@ -93,6 +94,7 @@ export async function saveSettings(input: SettingsInput) {
     const rows = NEWS_SOURCES.map((n) => ({ user_id: user.id, source: n.id, enabled: input.news_sources.includes(n.id) }));
     const { error: e2 } = await supabase.from("news_prefs").upsert(rows, { onConflict: "user_id,source" });
     if (e2) throw new UserError("Saved settings, but couldn't save news sources. Try again.");
+    queueRender(user.id, { weather: true });
     // No revalidate: the form already shows what was saved, and a refresh would hold "Saving…" on screen.
   });
 }

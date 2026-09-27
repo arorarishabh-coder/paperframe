@@ -4,6 +4,9 @@ import sharp, { type Metadata } from "sharp";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { captionPending } from "@/lib/data/captions";
+import { ensurePanel } from "@/lib/data/photo-panel";
+import { renderUser } from "@/lib/data/jobs";
+import { queueRender } from "@/lib/data/queue-render";
 import { attempt, requireUser, UserError } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -56,7 +59,11 @@ export async function addPhoto(id: string, ext: string) {
       throw new UserError("Couldn't save the photo. Try again.");
     }
     // Caption it right after responding, instead of waiting for the next scheduled run.
-    after(() => captionPending(1, id).catch((e) => console.error("caption after upload failed:", e)));
+    after(async () => {
+      await ensurePanel({ id, user_id: user.id, original_path: original, panel_path: null }).catch((e) => console.error("panel after upload failed:", e));
+      await captionPending(1, id).catch((e) => console.error("caption after upload failed:", e));
+      await renderUser(user.id).catch((e) => console.error("render after upload failed:", e));
+    });
     revalidatePath("/app/photos");
   });
 }
@@ -65,11 +72,13 @@ export async function deletePhoto(id: string) {
   return attempt(async () => {
     if (typeof id !== "string" || !UUID.test(id)) throw new UserError("Invalid photo.");
     const { supabase, user } = await requireUser();
-    const { data: row } = await supabase.from("photos").select("original_path").eq("id", id).maybeSingle();
+    const { data: row } = await supabase.from("photos").select("original_path, panel_path").eq("id", id).maybeSingle();
     if (!row) throw new UserError("Photo not found.");
-    await supabase.storage.from("photos").remove([row.original_path, thumbPath(user.id, id)]); // storage RLS: own folder only
+    // storage RLS: own folder only
+    await supabase.storage.from("photos").remove([row.original_path, thumbPath(user.id, id), ...(row.panel_path ? [row.panel_path] : [])]);
     const { error } = await supabase.from("photos").delete().eq("id", id);
     if (error) throw new UserError("Couldn't delete the photo. Try again.");
+    queueRender(user.id);
     revalidatePath("/app/photos");
   });
 }
@@ -78,7 +87,7 @@ export async function deletePhoto(id: string) {
 export async function movePhoto(id: string, dir: -1 | 1) {
   return attempt(async () => {
     if (typeof id !== "string" || !UUID.test(id) || (dir !== -1 && dir !== 1)) throw new UserError("Invalid move.");
-    const { supabase } = await requireUser();
+    const { supabase, user } = await requireUser();
     const { data: rows } = await supabase.from("photos").select("id, position").order("position").order("created_at");
     const list = rows ?? [];
     const i = list.findIndex((r) => r.id === id);
@@ -88,6 +97,7 @@ export async function movePhoto(id: string, dir: -1 | 1) {
     const order = list.map((r) => r.id);
     [order[i], order[j]] = [order[j], order[i]];
     await Promise.all(order.map((pid, pos) => supabase.from("photos").update({ position: pos }).eq("id", pid)));
+    queueRender(user.id);
     revalidatePath("/app/photos");
   });
 }
@@ -99,6 +109,7 @@ export async function pinPhoto(id: string | null) {
     const { supabase, user } = await requireUser();
     const { error } = await supabase.from("settings").update({ pinned_photo_id: id }).eq("user_id", user.id);
     if (error) throw new UserError("Couldn't pin that photo.");
+    queueRender(user.id);
     revalidatePath("/app/photos");
   });
 }
@@ -106,7 +117,7 @@ export async function pinPhoto(id: string | null) {
 export async function saveCaption(id: string, caption: string, locked: boolean) {
   return attempt(async () => {
     if (typeof id !== "string" || !UUID.test(id) || typeof caption !== "string" || typeof locked !== "boolean") throw new UserError("Invalid caption.");
-    const { supabase } = await requireUser();
+    const { supabase, user } = await requireUser();
     const text = caption.trim().replace(/\s+/g, " ");
     if (text.length > 120) throw new UserError("Keep captions to 120 characters so they fit on the frame.");
     const { error } = await supabase
@@ -114,6 +125,7 @@ export async function saveCaption(id: string, caption: string, locked: boolean) 
       .update({ caption: text || null, caption_id: text ? "user" : null, caption_locked: locked && !!text })
       .eq("id", id);
     if (error) throw new UserError("Couldn't save the caption. Try again.");
+    queueRender(user.id);
     revalidatePath("/app/photos");
   });
 }

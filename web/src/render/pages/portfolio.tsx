@@ -38,7 +38,7 @@ export function PortfolioPage({ data, profile }: { data: PortfolioData; profile:
             <Text style={{ fontSize: 66, lineHeight: 1, letterSpacing: -1 }}>{money(data.total)}</Text>
             <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", paddingBottom: 4 }}>
               <Change value={data.dayChangePct} size={22} />
-              <Text style={{ fontSize: 13 }}>{`${data.dayChange >= 0 ? "+" : ""}${money(data.dayChange)} today`}</Text>
+              <Text style={{ fontSize: 13 }}>{`${data.dayChange >= 0 ? "+" : ""}${money(data.dayChange)} ${data.dayLabel}`}</Text>
             </div>
           </div>
 

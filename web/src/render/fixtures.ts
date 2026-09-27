@@ -87,6 +87,7 @@ export function sampleInputs(): Record<string, RenderInput> {
         total: 284512,
         dayChange: 3482,
         dayChangePct: 1.24,
+        dayLabel: "today",
         range: "1M",
         rangeChangePct: 4.8,
         history: wave(64, 270000, 7000, 0, 190),

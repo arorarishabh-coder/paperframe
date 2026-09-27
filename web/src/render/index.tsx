@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import satori from "satori";
 import { Resvg } from "@resvg/resvg-js";
 import { getFonts } from "./fonts";
-import { prepareImage, toOneBit } from "./dither";
+import { pngDataUri, prepareImage, toOneBit } from "./dither";
 import { DEFAULT_PROFILE, type PanelProfile } from "./profile";
 import type { HomeData, NewsData, PhotoData, PortfolioData, WeatherData } from "./types";
 import { HomePage } from "./pages/home";
@@ -43,7 +43,9 @@ async function buildElement(input: RenderInput, profile: PanelProfile): Promise<
       return <WeatherPage data={input.data} profile={profile} />;
     case "photos": {
       const box = photoBox(profile);
-      const imageUri = await prepareImage(input.data.image, box.width, box.height);
+      const { panel, image } = input.data;
+      if (!panel && !image) throw new Error("photo page needs a panel bitmap or an image");
+      const imageUri = panel ? pngDataUri(panel) : await prepareImage(image!, box.width, box.height);
       const { caption, clock, weather } = input.data;
       return <PhotoPage imageUri={imageUri} caption={caption} clock={clock} weather={weather} profile={profile} />;
     }

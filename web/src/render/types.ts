@@ -33,7 +33,8 @@ export type WeatherData = {
 };
 
 export type PhotoData = {
-  image: Buffer; // original upload; renderer crops + dithers
+  image?: Buffer; // original upload; renderer crops + dithers
+  panel?: Buffer; // or: the stored, already-dithered bitmap at photoBox() size (preferred, QA-63)
   caption: string;
   clock: Clock;
   weather: Now | null;
@@ -44,6 +45,7 @@ export type PortfolioData = {
   total: number;
   dayChange: number;
   dayChangePct: number;
+  dayLabel: string; // "today", or the last session's weekday when markets are closed (QA-78)
   range: "1D" | "1W" | "1M" | "YTD" | "1Y";
   rangeChangePct: number;
   history: number[]; // portfolio value over the range

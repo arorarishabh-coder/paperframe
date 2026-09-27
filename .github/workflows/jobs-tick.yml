@@ -1,0 +1,31 @@
+# Paperframe scheduler (user decision D-E): calls /api/jobs/tick every 5 minutes.
+# The tick itself decides what's due (weather 10 min, news 20 min, quotes on the market clock,
+# captions + renders every run) and holds a lock, so an overlapping or late run is harmless.
+#
+# Setup (once, after the app is deployed): GitHub repo → Settings → Secrets and variables → Actions:
+#   PAPERFRAME_URL  e.g. https://paperframe.vercel.app   (no trailing slash)
+#   CRON_SECRET     the same value as CRON_SECRET in the deployed app's environment
+name: jobs-tick
+
+on:
+  schedule:
+    - cron: "*/5 * * * *" # GitHub may delay scheduled runs by a few minutes under load
+  workflow_dispatch: {}    # "Run workflow" button for a manual tick
+
+concurrency:
+  group: jobs-tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Call the tick endpoint
+        env:
+          URL: ${{ secrets.PAPERFRAME_URL }}
+          SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$SECRET" ]; then echo "PAPERFRAME_URL / CRON_SECRET secrets are not set yet"; exit 0; fi
+          curl --fail-with-body --silent --show-error --max-time 320 \
+            -X POST -H "Authorization: Bearer $SECRET" "$URL/api/jobs/tick" | head -c 2000

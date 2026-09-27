@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { aqiLabel } from "@/render/weather-codes";
+import { aqiLabel, aqiShort, uvLabel } from "@/render/weather-codes";
 import type { Now, WeatherData } from "@/render/types";
 import { weatherText, type WeatherText } from "./ai";
 
@@ -53,9 +53,12 @@ function factsFor(s: Snapshot, units: Units): string {
 }
 
 /** Refresh every distinct location that users have set. Called by the weather job. */
-export async function refreshAllWeather(maxAgeMin = 30): Promise<{ refreshed: number; skipped: number; errors: string[] }> {
+export async function refreshAllWeather(opts: { userId?: string; force?: boolean } = {}): Promise<{ refreshed: number; skipped: number; succeeded: number; errors: string[] }> {
+  const maxAgeMin = opts.force ? 0 : 30;
   const db = createAdminClient();
-  const { data: users } = await db.from("settings").select("lat, lon, units").not("lat", "is", null);
+  let userQuery = db.from("settings").select("lat, lon, units").not("lat", "is", null);
+  if (opts.userId) userQuery = userQuery.eq("user_id", opts.userId);
+  const { data: users } = await userQuery;
   const keys = new Map<string, { lat: number; lon: number; units: Units }>();
   for (const u of users ?? []) keys.set(locKey(u.lat, u.lon, u.units), { lat: u.lat, lon: u.lon, units: u.units });
 
@@ -74,7 +77,7 @@ export async function refreshAllWeather(maxAgeMin = 30): Promise<{ refreshed: nu
       const prev = existing?.data as Snapshot | undefined;
       const prevTextAge = prev?.text ? Date.now() - new Date((prev as Snapshot & { text_at?: string }).text_at ?? 0).getTime() : Infinity;
       let textAt = (prev as (Snapshot & { text_at?: string }) | undefined)?.text_at;
-      if (prev?.text && prevTextAge < 6 * 3600_000) snap.text = prev.text;
+      if (prev?.text && prevTextAge < 6 * 3600_000 && !opts.force) snap.text = prev.text;
       else {
         try {
           snap.text = await weatherText(factsFor(snap, loc.units));
@@ -90,7 +93,13 @@ export async function refreshAllWeather(maxAgeMin = 30): Promise<{ refreshed: nu
       errors.push(`${key}: ${(e as Error).message}`);
     }
   }
-  return { refreshed, skipped, errors };
+  // Snapshots for places nobody uses any more (a user moved or left) are removed (QA-87).
+  if (!opts.userId) {
+    const { data: stored } = await db.from("weather_snapshots").select("loc_key");
+    const orphans = (stored ?? []).map((r) => r.loc_key as string).filter((k) => !keys.has(k));
+    if (orphans.length) await db.from("weather_snapshots").delete().in("loc_key", orphans);
+  }
+  return { refreshed, skipped, succeeded: refreshed + skipped, errors };
 }
 
 // ---------------------------------------------------------------- shaping for the renderer
@@ -105,13 +114,26 @@ export async function loadSnapshot(lat: number, lon: number, units: Units): Prom
   return (data?.data as Snapshot | undefined) ?? null;
 }
 
+/** The snapshot's local "YYYY-MM-DDTHH" for now, to find the current hour and today (QA-74). */
+function localNow(tz: string) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((x) => [x.type, x.value]),
+  );
+  return { day: `${p.year}-${p.month}-${p.day}`, hour: `${p.year}-${p.month}-${p.day}T${p.hour}` };
+}
+const indexFrom = (list: string[], key: string) => Math.max(0, list.findIndex((t) => t >= key));
+
+/** Too old to call "now" (e.g. an Open-Meteo outage): treat as no weather rather than mislabel it. */
+export const isUsable = (s: Snapshot) => Date.now() - new Date(s.fetched_at).getTime() < 3 * 3600_000 && localNow(s.timezone).day <= (s.daily.time.at(-1) ?? "");
+
 export function nowFrom(s: Snapshot, units: Units): Now {
+  const today = indexFrom(s.daily.time, localNow(s.timezone).day);
   return {
     temp: s.current.temperature_2m,
     code: s.current.weather_code,
     isDay: !!s.current.is_day,
-    hi: s.daily.temperature_2m_max[0],
-    lo: s.daily.temperature_2m_min[0],
+    hi: s.daily.temperature_2m_max[today],
+    lo: s.daily.temperature_2m_min[today],
     unit: units === "imperial" ? "F" : "C",
   };
 }
@@ -119,22 +141,25 @@ export function nowFrom(s: Snapshot, units: Units): Now {
 export function weatherDataFrom(s: Snapshot, units: Units, city: string, clock: WeatherData["clock"]): WeatherData {
   const updated = new Date(s.fetched_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: s.timezone });
   const [time, ampm] = updated.split(" ");
-  const hourly = s.hourly.time.slice(0, 8).map((t, i) => ({
+  const here = localNow(s.timezone);
+  const h0 = indexFrom(s.hourly.time, here.hour);
+  const d0 = indexFrom(s.daily.time, here.day);
+  const hourly = s.hourly.time.slice(h0, h0 + 8).map((t, k) => ({ t, i: h0 + k })).map(({ t, i }, k) => ({
     // Design style: "Now", "9 AM", "10", "11", "12 PM", "1"… (AM/PM on the first hour and at noon/midnight).
-    label: i === 0 ? "Now" : i === 1 || Number(t.slice(11, 13)) % 12 === 0 ? hourLabel(t) : String(Number(t.slice(11, 13)) % 12 || 12),
+    label: k === 0 ? "Now" : k === 1 || Number(t.slice(11, 13)) % 12 === 0 ? hourLabel(t) : String(Number(t.slice(11, 13)) % 12 || 12),
     temp: s.hourly.temperature_2m[i],
     code: s.hourly.weather_code[i],
     isDay: !!s.hourly.is_day[i],
   }));
-  const daily = s.daily.time.slice(0, 7).map((d, i) => ({
-    day: i === 0 ? "Today" : DAY[new Date(`${d}T12:00:00Z`).getUTCDay()],
+  const daily = s.daily.time.slice(d0, d0 + 7).map((d, k) => ({ d, i: d0 + k })).map(({ d, i }, k) => ({
+    day: k === 0 ? "Today" : DAY[new Date(`${d}T12:00:00Z`).getUTCDay()],
     hi: s.daily.temperature_2m_max[i],
     lo: s.daily.temperature_2m_min[i],
     code: s.daily.weather_code[i],
     precip: s.daily.precipitation_probability_max[i] ?? 0,
   }));
   const compass = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(s.current.wind_direction_10m / 45) % 8];
-  const ss = s.daily.sunset[0]; // local ISO, e.g. 2026-09-27T19:07
+  const ss = s.daily.sunset[d0]; // local ISO, e.g. 2026-09-27T19:07
   const sunset = ss ? `${Number(ss.slice(11, 13)) % 12 || 12}:${ss.slice(14, 16)}` : "—";
   return {
     city: city.split(",")[0],
@@ -146,8 +171,8 @@ export function weatherDataFrom(s: Snapshot, units: Units, city: string, clock: 
     details: [
       { label: "Wind", value: `${Math.round(s.current.wind_speed_10m)} ${units === "imperial" ? "mph" : "km/h"} ${compass}` },
       { label: "Humidity", value: `${Math.round(s.current.relative_humidity_2m)}%` },
-      { label: "UV index", value: `${Math.round(s.daily.uv_index_max[0] ?? s.current.uv_index ?? 0)}` },
-      { label: "Air", value: s.aqi != null ? `${Math.round(s.aqi)} ${aqiLabel(s.aqi).split(" ")[0]}` : "—" },
+      { label: "UV max", value: uvLabel(s.daily.uv_index_max[d0] ?? s.current.uv_index ?? 0) },
+      { label: "Air", value: s.aqi != null ? `${Math.round(s.aqi)} ${aqiShort(s.aqi)}` : "—" },
       { label: "Sunset", value: sunset },
     ],
   };

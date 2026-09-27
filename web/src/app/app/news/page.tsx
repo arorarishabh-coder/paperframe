@@ -16,7 +16,7 @@ export default async function NewsPage() {
   const { data: items } = enabled.length
     ? await supabase
         .from("news_items")
-        .select("url, source, section, title, extract, published_at")
+        .select("url, source, section, title, extract, feed_description, published_at")
         .in("source", enabled.map((s) => s.id))
         .order("published_at", { ascending: false, nullsFirst: false })
         .limit(40)
@@ -32,7 +32,7 @@ export default async function NewsPage() {
     source: label.get(i.source) ?? i.source,
     section: i.section,
     title: i.title,
-    extract: i.extract,
+    extract: i.extract ?? i.feed_description,
     summary: summaryBy.get(`news:${i.url}`) ?? null,
     published_at: i.published_at,
   }));

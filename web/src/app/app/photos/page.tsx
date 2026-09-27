@@ -31,7 +31,7 @@ export default async function PhotosPage() {
           {settings.pinned_photo_id
             ? "One photo is pinned, so the frame shows only that one."
             : `The frame shows one photo at a time, in this order, changing every ${minutes} minute${minutes === 1 ? "" : "s"}.`}{" "}
-          Photos are shown in black and white, so strong light and clear subjects work best. Your photos reach the frame once live pages are switched on (next build step); until then it shows sample pages.
+          Photos are shown in black and white, so strong light and clear subjects work best. A caption is written for each new photo within a minute; edit it, keep it, or ask for a new one.
         </p>
       </section>
       <Uploader userId={user.id} />

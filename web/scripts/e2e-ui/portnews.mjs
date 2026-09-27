@@ -111,10 +111,11 @@ try {
   const { count: realStories } = await admin.from("news_items").select("*", { count: "exact", head: true });
   if (!realStories) check("news empty state", (await p.textContent("body")).includes("No stories yet"));
   const now = Date.now();
+  // extract null: frames only show AI-digested stories, so these test stories stay off real frames (QA-76).
   await admin.from("news_items").insert([
-    { url: TEST_URLS[0], source: "bbc-world", section: "World", title: `E2E story with a summary ${stamp}`, extract: "Short extract one.", published_at: new Date(now - 30 * 60000).toISOString() },
-    { url: TEST_URLS[1], source: "ars", section: "Science & tech", title: `E2E story without a summary ${stamp}`, extract: "Short extract two.", published_at: new Date(now - 90 * 60000).toISOString() },
-    { url: TEST_URLS[2], source: "techcrunch", section: "Technology", title: `E2E story from a disabled source ${stamp}`, extract: "Should not appear.", published_at: new Date(now).toISOString() },
+    { url: TEST_URLS[0], source: "bbc-world", section: "World", title: `E2E story with a summary ${stamp}`, extract: null, feed_description: "Short extract one.", published_at: new Date(now - 30 * 60000).toISOString() },
+    { url: TEST_URLS[1], source: "ars", section: "Science & tech", title: `E2E story without a summary ${stamp}`, extract: null, feed_description: "Short extract two.", published_at: new Date(now - 90 * 60000).toISOString() },
+    { url: TEST_URLS[2], source: "techcrunch", section: "Technology", title: `E2E story from a disabled source ${stamp}`, extract: null, feed_description: "Should not appear.", published_at: new Date(now).toISOString() },
   ]);
   await admin.from("ai_cache").insert({ key: `news:${TEST_URLS[0]}`, value: "A longer AI summary of the first story, cached by URL." });
   await admin.from("news_prefs").upsert([{ user_id: owner.id, source: "techcrunch", enabled: false }], { onConflict: "user_id,source" });

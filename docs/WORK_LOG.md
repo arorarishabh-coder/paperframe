@@ -88,3 +88,9 @@
 - **Found and fixed while testing:** Yahoo `chartPreviousClose` is a month old, so the daily change now uses the prior daily bar (matches Finnhub); a satori fragment laid Home's story out in a row; Briefing titles were clipped without an ellipsis; the portfolio table was pinned to the bottom; news re-inserted dropped stories every run (churn); the AI outlook overran the line (now 3–6 words + natural-break trim); tests used real tickers (AAPL) and deleted real quotes (now fake ZZ* tickers only); orphan quotes are pruned.
 - **Environment:** Node was upgraded to v24 mid-session (by the system); native modules still load.
 - **QA:** rls 68/68, device e2e 32/32, UI 40/40, settings 25/25, live 18/18, pytest 37/37; pages inspected visually.
+
+## 2026-09-27 — QA round 5 remediation (Phase 3)
+- **Input:** `docs/qa/QA-2026-09-27-1234.md` (2 P1, 11 P2, 19 P3; prior fixes hold). Decisions: keep AI in jobs and add buttons (D-B); GitHub Actions scheduler (D-E).
+- **Action:** stored photo panels, drawn-only fingerprints, render-free syncs, scoped ticks, safeFetch, tick lock, stale-weather handling, portfolio grouping and weekday labels, caption attempt limits, on-demand buttons, Home weather card + real preview, migration 0009, jobs-tick workflow. See `REMEDIATION-2026-09-27d.md`.
+- **Correction:** the round-4 WORK_LOG said tests used "fake ZZ* tickers only"; e2e:live did not. It's now scoped and self-cleaning, and the rule says so explicitly.
+- **QA:** all suites green (see remediation doc).

@@ -150,7 +150,7 @@ try {
   if (deviceId) await admin.from("devices").delete().eq("id", deviceId);
   for (const id of users) await admin.auth.admin.deleteUser(id).catch(() => {});
   if (invited.length) await admin.from("allowed_emails").delete().in("email", invited);
-  await admin.from("rate_events").delete().or(`key.like.register:%,${users.map((u) => `key.eq.claim:${u}`).join(",")}`);
+  await admin.from("rate_events").delete().or(`key.like.register:%,${users.flatMap((u) => [`key.eq.claim:${u}`, `key.eq.push:${u}`]).join(",")}`);
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(`\n${pass} passed, ${fail} failed · cleaned up ${users.length} test accounts and their frames`);
   process.exitCode = fail ? 1 : 0;

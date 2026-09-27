@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { addLot, deleteLot, setLotHidden, updateLot, type LotInput } from "./actions";
+import { refreshMyPrices } from "../live-actions";
 import ui from "../ui.module.css";
 import styles from "./portfolio.module.css";
 
@@ -32,9 +33,12 @@ export function Holdings({ lots, asOf }: { lots: Lot[]; asOf: string | null }) {
   return (
     <>
       <section className={ui.card} aria-labelledby="sum-h">
-        <h2 id="sum-h" className={ui.cardTitle}>
-          Summary
-        </h2>
+        <div className={ui.cardHead}>
+          <h2 id="sum-h" className={ui.cardTitle}>
+            Summary
+          </h2>
+          {lots.length ? <RefreshPrices /> : null}
+        </div>
         {priced ? (
           <div className={styles.summary}>
             <span className={styles.total}>{money(total)}</span>
@@ -46,7 +50,7 @@ export function Holdings({ lots, asOf }: { lots: Lot[]; asOf: string | null }) {
           </div>
         ) : (
           <p className={ui.help}>
-            {lots.length ? "Prices appear here once quotes are connected." : "Add your first holding below. Totals and daily change appear once prices are in."}
+            {lots.length ? "Prices arrive with the next update (every 30 minutes while markets are open), or tap Refresh prices." : "Add your first holding below. Totals and daily change appear once prices are in."}
           </p>
         )}
       </section>
@@ -231,5 +235,32 @@ function LotForm({
         </p>
       ) : null}
     </form>
+  );
+}
+
+function RefreshPrices() {
+  const [msg, setMsg] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <span className={ui.row}>
+      {msg && !pending ? (
+        <span className={ui.fine} role="status">
+          {msg}
+        </span>
+      ) : null}
+      <button
+        type="button"
+        className={ui.btnSmall}
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const r = await refreshMyPrices();
+            setMsg(r.error ?? (r.data?.failed ? `Updated (${r.data.failed} symbol${r.data.failed === 1 ? "" : "s"} not found).` : "Updated."));
+          })
+        }
+      >
+        {pending ? "Refreshing…" : "Refresh prices"}
+      </button>
+    </span>
   );
 }

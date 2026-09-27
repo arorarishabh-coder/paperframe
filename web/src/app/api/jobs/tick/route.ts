@@ -17,8 +17,8 @@ function authorized(req: Request): boolean {
 }
 
 /**
- * Scheduler entry point (Vercel Cron sends GET with `Authorization: Bearer $CRON_SECRET`).
- * `?force=weather,news` runs exactly those jobs now.
+ * Scheduler entry point (GitHub Actions calls it every 5 minutes with `Authorization: Bearer $CRON_SECRET`).
+ * `?force=weather,news` runs exactly those jobs now; `&user=<id>` scopes the run to one user.
  */
 async function handle(req: Request) {
   if (!authorized(req)) return Response.json({ error: "unauthorized" }, { status: 401 });
@@ -27,7 +27,13 @@ async function handle(req: Request) {
     .map((s) => s.trim())
     .filter((s): s is JobName => (JOBS as string[]).includes(s));
   const started = Date.now();
-  const results = await tick(force);
+  // `?user=<uuid>` limits the run to one user's data (the live test): nobody else's photos,
+  // holdings or frames are touched, and the global schedule isn't moved.
+  const user = new URL(req.url).searchParams.get("user");
+  if (user && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(user)) {
+    return Response.json({ error: "invalid user" }, { status: 400 });
+  }
+  const results = await tick(force, user ? { userId: user } : {});
   return Response.json({ ms: Date.now() - started, results });
 }
 

@@ -6,7 +6,10 @@ import { NEWS_SOURCES } from "@/lib/news-sources";
 import type { Settings } from "@/lib/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { INDICES } from "./markets";
-import { loadSnapshot, nowFrom, weatherDataFrom, type Units } from "./weather";
+import { isUsable, loadSnapshot, nowFrom, weatherDataFrom, type Units } from "./weather";
+import { safeFetch } from "./safe-fetch";
+import { ensurePanel } from "./photo-panel";
+import { describeWeather } from "@/render/weather-codes";
 
 /**
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
@@ -47,14 +50,9 @@ const shortName = (n: string | null, fallback: string) =>
     .trim()
     .slice(0, 22);
 
+/** Feed images: allow-listed news CDNs only, images only, at most 8 MB (QA-70). */
 async function download(url: string): Promise<Buffer | undefined> {
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(10000), headers: { "User-Agent": "Mozilla/5.0 (Paperframe)" } });
-    if (!res.ok) return undefined;
-    return Buffer.from(await res.arrayBuffer());
-  } catch {
-    return undefined;
-  }
+  return (await safeFetch(url, { maxBytes: 8_000_000, types: /^image\//i, timeoutMs: 10000 })) ?? undefined;
 }
 
 export async function pageItems(s: Settings & { city: string | null; lat: number | null; lon: number | null; units: Units }): Promise<PageItem[]> {
@@ -66,8 +64,12 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
   const dateKey = clock.date;
 
   // ---------------------------------------------------------------- data
-  const snap = s.lat != null && s.lon != null ? await loadSnapshot(s.lat, s.lon, s.units) : null;
+  const loaded = s.lat != null && s.lon != null ? await loadSnapshot(s.lat, s.lon, s.units) : null;
+  // A snapshot that is hours old (outage) or from before today isn't "now" (QA-74): treat as missing.
+  const snap = loaded && isUsable(loaded) ? loaded : null;
   const now: Now | null = snap ? nowFrom(snap, s.units) : null;
+  // What the Home/Photo pages actually draw: whole degrees and an icon, not raw floats (QA-63).
+  const drawnNow = now ? { t: Math.round(now.temp), hi: Math.round(now.hi), lo: Math.round(now.lo), icon: describeWeather(now.code, now.isDay).icon, u: now.unit } : null;
 
   const { data: lots } = await db.from("portfolio_lots").select("ticker, shares, hidden").eq("user_id", uid);
   const tickers = [...new Set((lots ?? []).map((l) => l.ticker as string))];
@@ -75,7 +77,8 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
   const { data: quotes } = await db.from("quotes").select("ticker, name, last, prev_close, as_of").in("ticker", symbols);
   const q = new Map((quotes ?? []).map((r) => [r.ticker as string, r]));
   const since = new Date(Date.now() - 32 * 86400_000).toISOString().slice(0, 10);
-  const { data: hist } = await db.from("quote_history").select("ticker, day, close").in("ticker", symbols).gte("day", since).order("day");
+  // Explicit limit: PostgREST caps at 1000 rows by default, which would drop the newest days (QA-83).
+  const { data: hist } = await db.from("quote_history").select("ticker, day, close").in("ticker", symbols).gte("day", since).order("day").limit(20000);
   const closes = new Map<string, { day: string; close: number }[]>();
   for (const h of hist ?? []) (closes.get(h.ticker) ?? closes.set(h.ticker, []).get(h.ticker)!).push({ day: h.day, close: Number(h.close) });
 
@@ -101,6 +104,10 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
     return sum + Number(l.shares) * (Number(r.last) - Number(r.prev_close ?? r.last));
   }, 0);
   const dayChangePct = total - dayChange ? (dayChange / (total - dayChange)) * 100 : 0;
+  const nyToday = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+  const lastSession = tickers.map((t) => (closes.get(t) ?? []).at(-1)?.day).filter(Boolean).sort().at(-1);
+  const dayLabel = !lastSession || lastSession === nyToday ? "today" : new Date(`${lastSession}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+  const unpriced = new Set((lots ?? []).filter((l) => q.get(l.ticker)?.last == null).map((l) => l.ticker)).size;
   const pct = (sym: string) => {
     const r = q.get(sym);
     return r?.last != null && r.prev_close ? ((Number(r.last) - Number(r.prev_close)) / Number(r.prev_close)) * 100 : null;
@@ -122,7 +129,7 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
   items.push({
     page: "home",
     item_id: "home",
-    hash: fingerprint({ ...home, clock: dateKey }),
+    hash: fingerprint({ ...home, weather: drawnNow, portfolio: home.portfolio && { t: Math.round(home.portfolio.total), c: home.portfolio.changePct.toFixed(2) }, clock: dateKey }),
     build: async () => ({ type: "home", data: home }),
   });
 
@@ -133,16 +140,18 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
   }
 
   // ---------------------------------------------------------------- photos (one item per photo)
-  const { data: photos } = await db.from("photos").select("id, original_path, caption").eq("user_id", uid).order("position").order("created_at");
+  const { data: photos } = await db.from("photos").select("id, user_id, original_path, panel_path, caption").eq("user_id", uid).order("position").order("created_at");
   for (const p of photos ?? []) {
     items.push({
       page: "photos",
       item_id: p.id,
-      hash: fingerprint({ p: p.id, path: p.original_path, caption: p.caption ?? "", now, dateKey }),
+      hash: fingerprint({ p: p.id, path: p.original_path, caption: p.caption ?? "", w: drawnNow, dateKey }),
       build: async () => {
-        const { data: blob } = await db.storage.from("photos").download(p.original_path);
-        if (!blob) throw new Error(`photo ${p.id} missing`);
-        return { type: "photos", data: { image: Buffer.from(await blob.arrayBuffer()), caption: p.caption ?? "", clock: clockOnly, weather: now } };
+        // The stored 1-bit panel bitmap (~30 KB), created once per photo, not the original (QA-63).
+        const panelPath = await ensurePanel(p);
+        const { data: blob } = await db.storage.from("photos").download(panelPath);
+        if (!blob) throw new Error(`panel for photo ${p.id} missing`);
+        return { type: "photos", data: { panel: Buffer.from(await blob.arrayBuffer()), caption: p.caption ?? "", clock: clockOnly, weather: now } };
       },
     });
   }
@@ -169,6 +178,7 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
       total,
       dayChange,
       dayChangePct,
+      dayLabel,
       range: "1M",
       rangeChangePct: history.length > 1 && history[0] ? ((history.at(-1)! - history[0]) / history[0]) * 100 : 0,
       history: history.length > 1 ? history : [total, total],
@@ -180,12 +190,13 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
         const change = i.symbol === "^TNX" ? `${last - prev >= 0 ? "+" : "−"}${Math.abs(last - prev).toFixed(2)}` : `${last >= prev ? "+" : "−"}${Math.abs(((last - prev) / prev) * 100).toFixed(2)}%`;
         return { name: i.name, value: fmtLevel(i.symbol, last), change, up: last >= prev, spark: (closes.get(i.symbol) ?? []).slice(-24).map((c) => c.close) };
       }),
-      holdings: shown
-        .map((l) => ({ symbol: l.ticker, name: shortName(q.get(l.ticker)!.name, l.ticker), value: valueOf(l), changePct: pct(l.ticker) ?? 0 }))
+      holdings: [...new Set(shown.map((l) => l.ticker as string))]
+        .map((t) => ({ symbol: t, name: shortName(q.get(t)!.name, t), value: shown.filter((l) => l.ticker === t).reduce((v, l) => v + valueOf(l), 0), changePct: pct(t) ?? 0 }))
         .sort((a, b) => b.value - a.value)
         .slice(0, 8),
       headlines: [],
-      note: "Delayed quotes · Finnhub & Yahoo",
+      // QA-62: say so when some holdings have no price (typo, delisted), instead of silently leaving them out.
+      note: unpriced ? `${unpriced} holding${unpriced === 1 ? "" : "s"} without a price · delayed quotes` : "Delayed quotes · Finnhub & Yahoo",
     };
     const { data: hl } = await db.from("ai_cache").select("value").eq("key", "market:headlines").maybeSingle();
     try {
@@ -198,17 +209,19 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
 
   // ---------------------------------------------------------------- news (3 stories per screen)
   const list = stories ?? [];
+  const hour24 = (Number(clock.time.split(":")[0]) % 12) + (clock.ampm === "PM" ? 12 : 0);
+  const edition = hour24 < 12 ? "Morning" : hour24 < 17 ? "Afternoon" : "Evening";
   for (let i = 0; i < list.length && i < 12; i += 3) {
     const trio = list.slice(i, i + 3);
     const screen = i / 3 + 1;
     items.push({
       page: "news",
       item_id: `news-${screen}`,
-      hash: fingerprint({ trio: trio.map((t) => [t.url, t.title, t.extract, t.image_url]), dateKey }),
+      hash: fingerprint({ trio: trio.map((t) => [t.url, t.title, t.extract, t.image_url]), dateKey, edition }),
       build: async () => {
         const data: NewsData = {
           clock: clockOnly,
-          edition: Number(clock.time.split(":")[0]) < 12 && clock.ampm === "AM" ? "Morning" : clock.ampm === "PM" && Number(clock.time.split(":")[0]) >= 5 && Number(clock.time.split(":")[0]) !== 12 ? "Evening" : "Afternoon",
+          edition,
           stories: await Promise.all(
             trio.map(async (t) => ({
               kicker: t.section ?? "News",

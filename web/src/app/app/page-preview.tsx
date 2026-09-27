@@ -12,10 +12,15 @@ const ALL = [
   { id: "news", label: "Briefing" },
 ];
 
-/** Swipe (or use the buttons / arrow keys) through the pages the frame cycles, in order. */
-export function PagePreview({ pages }: { pages?: string[] }) {
-  // The user's order and enabled pages; fall back to all five.
-  const PAGES = pages?.length ? pages.map((id) => ALL.find((p) => p.id === id)).filter((p): p is (typeof ALL)[number] => !!p) : ALL;
+export type Slide = { key: string; label: string; src: string };
+
+/**
+ * Swipe (or use the buttons / arrow keys) through the pages the frame cycles, in order.
+ * `slides` are the user's real rendered pages; without them, sample pages in the user's order.
+ */
+export function PagePreview({ slides, pages }: { slides?: Slide[]; pages?: string[] }) {
+  const samples = pages?.length ? pages.map((id) => ALL.find((p) => p.id === id)).filter((p): p is (typeof ALL)[number] => !!p) : ALL;
+  const PAGES: Slide[] = slides?.length ? slides : samples.map((p) => ({ key: p.id, label: p.label, src: `/api/preview/${p.id}` }));
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
 
@@ -48,10 +53,10 @@ export function PagePreview({ pages }: { pages?: string[] }) {
         }}
       >
         {PAGES.map((p, i) => (
-          <figure key={p.id} className={styles.slide} aria-roledescription="slide" aria-label={`${i + 1} of ${PAGES.length}: ${p.label}`}>
+          <figure key={p.key} className={styles.slide} aria-roledescription="slide" aria-label={`${i + 1} of ${PAGES.length}: ${p.label}`}>
             <div className={styles.bezel}>
               <img
-                src={`/api/preview/${p.id}`}
+                src={p.src}
                 alt={`${p.label} page as the frame shows it`}
                 width={800}
                 height={480}
@@ -67,7 +72,7 @@ export function PagePreview({ pages }: { pages?: string[] }) {
         </button>
         <div className={styles.dots} role="tablist" aria-label="Choose page">
           {PAGES.map((p, i) => (
-            <button key={p.id} type="button" role="tab" aria-selected={i === index} className={styles.dot} onClick={() => go(i)}>
+            <button key={p.key} type="button" role="tab" aria-selected={i === index} className={styles.dot} onClick={() => go(i)}>
               {p.label}
             </button>
           ))}

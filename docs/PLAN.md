@@ -69,7 +69,8 @@ Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
 - [x] Per-user renders from live data with data fingerprints (redraw only on change; date rolls at midnight; stale items removed); pages without content are skipped
 - [x] `/api/jobs/tick` (CRON_SECRET, timing-safe) + `npm run jobs` local runner; job_runs log
 - [x] `npm run e2e:live` 18/18 (real APIs + Claude), full regression green
-- [ ] Production scheduler (Vercel Cron / GitHub Actions) at deploy
+- [x] Production scheduler (user decision D-E): `.github/workflows/jobs-tick.yml`, every 5 min; activate at deploy with the PAPERFRAME_URL + CRON_SECRET repo secrets
+- [x] PRD §10 `/api/ai/*` endpoints → background jobs + on-demand buttons (user decision D-B, recorded deviation): Refresh weather (Home), New caption (Photos), Refresh prices (Portfolio); the longer weather brief is shown on Home
 - Model: `claude-haiku-4-5` (user's choice). PRD "pool of ≥200 caption templates" replaced by AI + never-reuse history (recorded deviation).
 
 ## Phase 4 — PWA screens ✅ 2026-09-27

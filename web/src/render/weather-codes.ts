@@ -16,6 +16,23 @@ export function describeWeather(code: number, isDay = true): { label: string; ic
   return { label: "Cloudy", icon: "cloudy" };
 }
 
+/** Short AQI category that fits the frame's details row (QA-65: never a worse or truncated category). */
+export function aqiShort(aqi: number): string {
+  if (aqi <= 50) return "Good";
+  if (aqi <= 100) return "Moderate";
+  if (aqi <= 150) return "Sensitive";
+  if (aqi <= 200) return "Unhealthy";
+  if (aqi <= 300) return "V. unhealthy";
+  return "Hazardous";
+}
+
+/** UV index with its WHO category, e.g. "6 High". */
+export function uvLabel(uv: number): string {
+  const v = Math.round(uv);
+  const cat = v <= 2 ? "Low" : v <= 5 ? "Moderate" : v <= 7 ? "High" : v <= 10 ? "Very high" : "Extreme";
+  return `${v} ${cat}`;
+}
+
 /** US AQI category names (EPA). */
 export function aqiLabel(aqi: number): string {
   if (aqi <= 50) return "Good";
