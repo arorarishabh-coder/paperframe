@@ -2,6 +2,8 @@
 
 import sharp, { type Metadata } from "sharp";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { captionPending } from "@/lib/data/captions";
 import { attempt, requireUser, UserError } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -53,6 +55,8 @@ export async function addPhoto(id: string, ext: string) {
       await admin.storage.from("photos").remove([original, thumbPath(user.id, id)]);
       throw new UserError("Couldn't save the photo. Try again.");
     }
+    // Caption it right after responding, instead of waiting for the next scheduled run.
+    after(() => captionPending(1, id).catch((e) => console.error("caption after upload failed:", e)));
     revalidatePath("/app/photos");
   });
 }

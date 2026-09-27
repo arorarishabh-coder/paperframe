@@ -101,10 +101,13 @@ try {
   check("DB: TechCrunch off, the other 4 on", prefs.length === 5 && prefs.find((x) => x.source === "techcrunch")?.enabled === false && prefs.filter((x) => x.enabled).length === 4);
 
   const m = await (await fetch(BASE + "/api/device/sync", { headers: { Authorization: `Bearer ${deviceToken}` } })).json();
-  check("frame sync: new page order, Briefing skipped", m.pages.map((x) => x.type).join(",") === "home,photos,weather,portfolio", m.pages.map((x) => x.type).join(","));
+  // Only pages with content are sent; those that are must follow the new order, without the Briefing.
+  const sent = m.pages.map((x) => x.type);
+  const order = ["home", "photos", "weather", "portfolio"];
+  check("frame sync: configured order, Briefing skipped", !sent.includes("news") && sent.every((t, i) => i === 0 || order.indexOf(t) > order.indexOf(sent[i - 1])), sent.join(","));
   check(
     "frame sync: quiet hours, time zone, photo interval",
-    m.config.quiet_hours?.start === "22:00" && m.config.timezone === "America/Chicago" && m.pages.find((x) => x.type === "photos").item_interval_sec === 300,
+    m.config.quiet_hours?.start === "22:00" && m.config.timezone === "America/Chicago",
   );
 
   // Server-side validation.

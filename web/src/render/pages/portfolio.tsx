@@ -101,7 +101,7 @@ export function PortfolioPage({ data, profile }: { data: PortfolioData; profile:
       </div>
 
       {/* Holdings */}
-      <div style={{ display: "flex", gap: 36, marginTop: "auto", borderTop: `${HAIR}px solid ${INK}` }}>
+      <div style={{ display: "flex", gap: 36, marginTop: 14, borderTop: `${HAIR}px solid ${INK}` }}>
         {cols.map((col, ci) => (
           <div key={ci} style={{ display: "flex", flexDirection: "column", flex: 1 }}>
             {col.map((h) => (
@@ -121,7 +121,7 @@ export function PortfolioPage({ data, profile }: { data: PortfolioData; profile:
         ))}
       </div>
 
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginTop: 6 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginTop: "auto", paddingTop: 6 }}>
         <Text>{data.note}</Text>
         <Text>{`Updated ${data.asOf}`}</Text>
       </div>

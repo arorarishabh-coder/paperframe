@@ -60,12 +60,17 @@ Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
 - **User decisions 2026-09-27 (QA D1–D5):** restored the PRD items the design dropped: daily rain % ("80% rain" under each wet day), the hourly 1px-bar temperature sparkline under the hourly icons, and 2 market headlines under the portfolio chart (chart shortened). Re-registering unclaims the device. The clock keeps ticking silently in quiet hours (partial only; the full refresh is deferred).
 - Dropped from the panel: "Read more ›" / "AI summary ›" affordances — the panel has no touch; the summary modal stays in the PWA.
 
-## Phase 3 — Data jobs
-- [ ] Weather + AQI + geocode (Open-Meteo), 30 min
-- [ ] Quotes (Finnhub → Yahoo fallback), 16:10 ET weekdays + on-demand
-- [ ] RSS ingest + dedup, 20 min
-- [ ] AI: weather brief, captions, news summary (cached)
-- [ ] Render dirty pages
+## Phase 3 — Live data ✅ 2026-09-27
+- [x] Weather + AQI (Open-Meteo) per location + units; snapshot every 30 min; AI outlook (3–6 words, trimmed at a natural break) + ≤60-word brief, cached 6 h
+- [x] Quotes: Finnhub for holdings, Yahoo chart for history/indices/fallback (previous close = prior daily bar, verified against Finnhub); 30 min intraday, once after 16:10 ET, immediately for new holdings; orphan tickers pruned
+- [x] Market headlines (Finnhub general news) on the portfolio page
+- [x] RSS ingest (5 sources) + URL/headline-similarity dedup, newest 40, no churn; article text → Claude extract (~45 words, frame) + summary (120–180 words, app)
+- [x] AI photo captions (Claude vision, style/tone from settings), never reused (caption_history PK + retry), locked captions untouched; captioned right after upload
+- [x] Per-user renders from live data with data fingerprints (redraw only on change; date rolls at midnight; stale items removed); pages without content are skipped
+- [x] `/api/jobs/tick` (CRON_SECRET, timing-safe) + `npm run jobs` local runner; job_runs log
+- [x] `npm run e2e:live` 18/18 (real APIs + Claude), full regression green
+- [ ] Production scheduler (Vercel Cron / GitHub Actions) at deploy
+- Model: `claude-haiku-4-5` (user's choice). PRD "pool of ≥200 caption templates" replaced by AI + never-reuse history (recorded deviation).
 
 ## Phase 4 — PWA screens ✅ 2026-09-27
 - [x] Home: frame status + claim + swipe preview (Phase 1b)

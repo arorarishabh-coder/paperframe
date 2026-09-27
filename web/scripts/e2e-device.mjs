@@ -86,14 +86,16 @@ try {
   const frames = fs.readdirSync(path.join(tmp, "frames")).filter((f) => f.startsWith("frame-"));
   check("page frames were drawn after the claim screen", frames.length >= 2, `${frames.length} refreshes`);
   const cached = fs.readdirSync(path.join(tmp, "state", "cache"));
-  check("all 6 page bitmaps cached on the device", cached.length === 6, `${cached.length} files`);
+  const expected = (await (await fetch(`${BASE}/api/device/sync`, { headers: { Authorization: `Bearer ${st.token}` } })).json()).pages.reduce((n, p) => n + p.items.length, 0);
+  check("every page bitmap in the manifest is cached on the device", cached.length === expected && expected >= 1, `${cached.length}/${expected} files`);
 
   // ---------- 4. contract details against the real server
   const s1 = await fetch(`${BASE}/api/device/sync`, { headers: devHeaders });
   const manifest = await s1.json();
-  check("sync lists the 5 pages in the default order", manifest.pages?.map((p) => p.type).join(",") === "home,weather,photos,portfolio,news");
-  check("home + photo items carry the clock overlay", manifest.pages.find((p) => p.type === "home").items[0].overlays[0]?.kind === "clock" && manifest.pages.find((p) => p.type === "photos").items[0].overlays[0]?.kind === "clock");
-  check("photos rotate on the photo interval", manifest.pages.find((p) => p.type === "photos").item_interval_sec === 780);
+  // A new account has no city, holdings or photos yet: only pages with real content are sent, Home first.
+  const types = manifest.pages?.map((p) => p.type) ?? [];
+  check("sync lists only pages with content, Home first", types[0] === "home" && !types.includes("weather") && !types.includes("portfolio") && !types.includes("photos"), types.join(","));
+  check("Home carries the clock overlay", manifest.pages.find((p) => p.type === "home").items[0].overlays[0]?.kind === "clock");
   check("claimed frames check in every 60 s", manifest.config.poll_sec === 60);
   const s2 = await fetch(`${BASE}/api/device/sync`, { headers: { ...devHeaders, "If-None-Match": s1.headers.get("etag") } });
   check("unchanged manifest answers 304", s2.status === 304);

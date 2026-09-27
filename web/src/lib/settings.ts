@@ -12,6 +12,12 @@ export type Settings = {
   pinned_photo_id: string | null;
   quiet_start: string | null;
   quiet_end: string | null;
+  city: string | null;
+  lat: number | null;
+  lon: number | null;
+  units: "imperial" | "metric";
+  quote_style: "motivating" | "romantic" | "mixed";
+  ai_tone: string;
 };
 
 /** Every user gets a settings row with the schema defaults the first time we see them. Idempotent. */

@@ -16,10 +16,10 @@ export type Now = { temp: number; code: number; isDay: boolean; hi: number; lo: 
 export type HomeData = {
   clock: Clock;
   month: { year: number; month: number; today: number }; // month 0-11
-  weather: Now;
-  portfolio: { total: number; changePct: number };
-  markets: { name: string; changePct: number }[]; // 3
-  topStory: { title: string; dek: string };
+  weather: Now | null; // null until the user sets a city
+  portfolio: { total: number; changePct: number } | null; // null without priced holdings
+  markets: { name: string; changePct: number }[]; // up to 3
+  topStory: { title: string; dek: string } | null;
 };
 
 export type WeatherData = {
@@ -36,7 +36,7 @@ export type PhotoData = {
   image: Buffer; // original upload; renderer crops + dithers
   caption: string;
   clock: Clock;
-  weather: Now;
+  weather: Now | null;
 };
 
 export type PortfolioData = {

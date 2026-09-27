@@ -93,7 +93,7 @@ export function NewsPage({
               <NoImage width={box.width} height={box.height} kicker={s.kicker} />
             )}
             <Label size={12} style={{ marginTop: 10 }}>{s.kicker}</Label>
-            <Text style={{ fontSize: 19, lineHeight: 1.15, marginTop: 5, maxHeight: 66, overflow: "hidden" }}>{s.title}</Text>
+            <Text style={{ display: "block", fontSize: 19, lineHeight: 1.15, marginTop: 5, lineClamp: 3 }}>{s.title}</Text>
             <Text
               style={{
                 fontSize: BODY_SIZE,

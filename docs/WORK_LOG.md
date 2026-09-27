@@ -82,3 +82,9 @@
 - **Decisions (user):** build Push now; removing an invite disconnects that person's frames.
 - **Built:** migration 0007, `/api/device/push`, `push_id` + 60 s polling in the manifest, device full redraw once per push (quiet hours included), Push now button + battery on Home, uninvite releases frames.
 - **QA:** pytest 37/37, rls 68/68, e2e:device 33/33, e2e:ui 41/41, settings 25/25, browser screenshot. Cleanup verified.
+
+## 2026-09-27 — Phase 3: live data
+- **Built:** `lib/data/{ai,weather,markets,news,captions,inputs,jobs}.ts`, migration 0008 (job_runs, input_hash, feed_description), `/api/jobs/tick`, `npm run jobs`, per-user render store with fingerprints, Home/Photo tolerate missing data.
+- **Found and fixed while testing:** Yahoo `chartPreviousClose` is a month old, so the daily change now uses the prior daily bar (matches Finnhub); a satori fragment laid Home's story out in a row; Briefing titles were clipped without an ellipsis; the portfolio table was pinned to the bottom; news re-inserted dropped stories every run (churn); the AI outlook overran the line (now 3–6 words + natural-break trim); tests used real tickers (AAPL) and deleted real quotes (now fake ZZ* tickers only); orphan quotes are pruned.
+- **Environment:** Node was upgraded to v24 mid-session (by the system); native modules still load.
+- **QA:** rls 68/68, device e2e 32/32, UI 40/40, settings 25/25, live 18/18, pytest 37/37; pages inspected visually.

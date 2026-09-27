@@ -14,18 +14,23 @@
     "db:rls-check": "node scripts/db/rls-check.mjs",
     "e2e:device": "node scripts/e2e-device.mjs",
     "access": "node scripts/access.mjs",
-    "e2e:ui": "node scripts/e2e-ui/photos.mjs && node scripts/e2e-ui/portnews.mjs"
+    "e2e:ui": "node scripts/e2e-ui/photos.mjs && node scripts/e2e-ui/portnews.mjs",
+    "jobs": "node scripts/jobs-loop.mjs",
+    "e2e:live": "node scripts/e2e-live.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.128.0",
     "@resvg/resvg-js": "^2.6.2",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.2",
+    "fast-xml-parser": "^5.11.1",
     "next": "15.5.26",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "satori": "^0.33.5",
     "server-only": "^0.0.1",
-    "sharp": "^0.35.4"
+    "sharp": "^0.35.4",
+    "zod": "^4.6.5"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",

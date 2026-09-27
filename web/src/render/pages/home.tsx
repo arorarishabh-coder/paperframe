@@ -51,12 +51,17 @@ function Calendar({ year, month, today, width }: { year: number; month: number; 
   );
 }
 
+/** Gentle italic prompt where a section has no data yet. */
+function Hint({ children }: { children: string }) {
+  return <Text style={{ display: "block", fontSize: 16, fontStyle: "italic", lineHeight: 1.4, marginTop: 6 }}>{children}</Text>;
+}
+
 export function HomePage({ data, profile }: { data: HomeData; profile: PanelProfile }) {
   const padX = 40;
   const gap = 32;
   const colW = (profile.width - padX * 2 - gap * 2 - 1) / 2;
   const w = data.weather;
-  const cond = describeWeather(w.code, w.isDay);
+  const cond = w ? describeWeather(w.code, w.isDay) : null;
 
   return (
     <Page width={profile.width} height={profile.height} style={{ flexDirection: "row", padding: `32px ${padX}px`, gap }}>
@@ -80,20 +85,28 @@ export function HomePage({ data, profile }: { data: HomeData; profile: PanelProf
 
       {/* Right: weather, portfolio, top story */}
       <div style={{ display: "flex", flexDirection: "column", width: colW }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <Icon name={cond.icon} width={80} stroke={2} />
-          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <Text style={{ fontSize: 52, lineHeight: 1 }}>{`${deg(w.temp)}${w.unit}`}</Text>
-            <Text style={{ fontSize: 15 }}>{`${cond.label} · H ${deg(w.hi)} L ${deg(w.lo)}`}</Text>
+        {w && cond ? (
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <Icon name={cond.icon} width={80} stroke={2} />
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <Text style={{ fontSize: 52, lineHeight: 1 }}>{`${deg(w.temp)}${w.unit}`}</Text>
+              <Text style={{ fontSize: 15 }}>{`${cond.label} · H ${deg(w.hi)} L ${deg(w.lo)}`}</Text>
+            </div>
           </div>
-        </div>
+        ) : (
+          <Hint>Set your city in the Paperframe app to see the weather here.</Hint>
+        )}
 
         <HRule mt={18} mb={12} />
         <Label>Portfolio</Label>
-        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginTop: 2 }}>
-          <Text style={{ fontSize: 44, lineHeight: 1.05 }}>{money(data.portfolio.total)}</Text>
-          <Change value={data.portfolio.changePct} size={19} style={{ paddingBottom: 8 }} />
-        </div>
+        {data.portfolio ? (
+          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginTop: 2 }}>
+            <Text style={{ fontSize: 44, lineHeight: 1.05 }}>{money(data.portfolio.total)}</Text>
+            <Change value={data.portfolio.changePct} size={19} style={{ paddingBottom: 8 }} />
+          </div>
+        ) : (
+          <Hint>Add holdings in the app to see your total here.</Hint>
+        )}
         <div style={{ display: "flex", marginTop: 8 }}>
           {data.markets.slice(0, 3).map((m) => (
             <div key={m.name} style={{ display: "flex", flexDirection: "column", flex: 1, gap: 1 }}>
@@ -105,10 +118,16 @@ export function HomePage({ data, profile }: { data: HomeData; profile: PanelProf
 
         <HRule mt={14} mb={12} />
         <Label>Top story</Label>
-        <Text style={{ display: "block", fontSize: 24, lineHeight: 1.2, marginTop: 6, lineClamp: 3 }}>{data.topStory.title}</Text>
-        <Text style={{ display: "block", fontSize: 15, fontStyle: "italic", lineHeight: 1.45, marginTop: 8, lineClamp: 3 }}>
-          {data.topStory.dek}
-        </Text>
+        {data.topStory ? (
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            <Text style={{ display: "block", fontSize: 24, lineHeight: 1.2, marginTop: 6, lineClamp: 3 }}>{data.topStory.title}</Text>
+            <Text style={{ display: "block", fontSize: 15, fontStyle: "italic", lineHeight: 1.45, marginTop: 8, lineClamp: 3 }}>
+              {data.topStory.dek}
+            </Text>
+          </div>
+        ) : (
+          <Hint>Headlines arrive with the next news update.</Hint>
+        )}
       </div>
     </Page>
   );

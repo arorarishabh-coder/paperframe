@@ -34,11 +34,11 @@ for (const id of [A, B, C]) await c.query("insert into auth.users (id, email, au
 await c.query("insert into allowed_emails (email) values ($1), ($2)", [emailOf(A), emailOf(B)]); // C stays uninvited
 await c.query("insert into settings (user_id, city) values ($1,'A-town')", [A]);
 await c.query("insert into devices (hw_id, user_id, token_hash, claim_code) values ('hw-a', $1, 'secret-hash', '123456')", [A]);
-await c.query("insert into quotes (ticker, last) values ('AAPL', 227.5)");
+await c.query("insert into quotes (ticker, last) values ('ZZ-RLS', 227.5)"); // fake ticker: real quotes exist
 await c.query("insert into rendered_pages (user_id, page, item_id, image_path, etag) values ($1,'home','home','x','e')", [A]);
 const PA = "00000000-0000-4000-b000-0000000000a1", PB = "00000000-0000-4000-b000-0000000000b1";
 await c.query("insert into photos (id, user_id, original_path) values ($1,$2,$3), ($4,$5,$6)", [PA, A, `${A}/p/original.jpg`, PB, B, `${B}/p/original.jpg`]);
-await c.query("insert into portfolio_lots (user_id, ticker, shares) values ($1,'AAPL',10)", [A]);
+await c.query("insert into portfolio_lots (user_id, ticker, shares) values ($1,'ZZ-RLS',10)", [A]);
 await c.query("insert into news_prefs (user_id, source) values ($1,'bbc')", [A]);
 await c.query("insert into caption_history (user_id, caption_id, caption) values ($1,'seed','x')", [A]);
 await c.query("insert into rate_events (key) values ('register:test')");
@@ -70,7 +70,7 @@ await check("A cannot update history", A, "update caption_history set caption='x
 console.log("-- rendered pages / shared data");
 await check("A reads own rendered pages", A, "select * from rendered_pages", "rows:1");
 await check("A cannot write rendered pages", A, "insert into rendered_pages (user_id, page, item_id, image_path, etag) values ($1,'news','n','x','e')", (g) => g.startsWith("error:42501"), [A]);
-await check("signed-in user reads quotes", A, "select * from quotes", "rows:1");
+await check("signed-in user reads quotes", A, "select * from quotes where ticker = 'ZZ-RLS'", "rows:1");
 await check("signed-in user cannot write quotes", A, "insert into quotes (ticker) values ('X')", (g) => g.startsWith("error:42501"));
 await check("signed-in user cannot read ai_cache", A, "select * from ai_cache", "rows:0");
 console.log("-- photos, holdings, news prefs (owner-only)");
@@ -103,7 +103,7 @@ await check("uninvited cannot add holdings", C, "insert into portfolio_lots (use
 await check("uninvited cannot read shared quotes", C, "select * from quotes", "rows:0");
 await check("uninvited cannot read shared news", C, "select * from news_items", "rows:0");
 await check("uninvited cannot upload to own storage folder", C, "insert into storage.objects (bucket_id, name, owner) values ('photos', $1, $2)", (g) => g.startsWith("error:42501"), [`${C}/p/original.jpg`, C]);
-await check("invited user still reads quotes", A, "select * from quotes", "rows:1");
+await check("invited user still reads quotes", A, "select * from quotes where ticker = 'ZZ-RLS'", "rows:1");
 await check("sign-up hook rejects an uninvited email", "admin", "select 1 where public.hook_before_user_created($1::jsonb) ? 'error'", "rows:1", [JSON.stringify({ user: { email: "Stranger@Example.com" } })]);
 await check("sign-up hook allows an invited email (any case)", "admin", "select 1 where public.hook_before_user_created($1::jsonb) = '{}'::jsonb", "rows:1", [JSON.stringify({ user: { email: emailOf(A).toUpperCase() } })]);
 await check("clients cannot call the sign-up hook", "anon", "select public.hook_before_user_created('{}'::jsonb)", "error:42501");

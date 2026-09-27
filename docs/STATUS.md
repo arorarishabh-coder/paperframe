@@ -17,10 +17,15 @@ Start here when resuming. Details: `docs/PLAN.md` (checklist), `docs/WORK_LOG.md
 ## Phase 4 ✅ done 2026-09-27
 Settings, Photos, Portfolio and News screens are built and browser-tested (see PLAN Phase 4). They show real data where it exists; prices, stories and AI captions fill in with Phase 3.
 
+## Phase 3 ✅ done 2026-09-27
+Live weather, quotes, news and AI captions/summaries render onto each user's frame (see PLAN Phase 3). Locally run `npm run jobs` next to the server to keep data fresh.
+
 ## Pending ⬜
 **Phase 4 follow-up:** run the prd-qa audit and fix what it finds.
 
-**Phase 3, live data** (replaces the sample renders on claimed frames)
+**Phase 3 follow-up:** run the prd-qa audit and fix what it finds.
+
+~~Phase 3, live data~~ (done)
 - Weather + air quality (Open-Meteo) for the user's city, every 30 min
 - Quotes (Finnhub, Yahoo fallback) + history for the chart, 16:10 ET weekdays
 - RSS ingest + dedup (40 items), every 20 min

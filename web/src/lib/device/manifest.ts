@@ -13,7 +13,7 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
   const pages = settings.page_order.filter(
     (p): p is PageType => PAGE_TYPES.includes(p as PageType) && settings.pages_enabled.includes(p),
   );
-  const rendered = await ensureRendered(settings.user_id, pages);
+  const rendered = await ensureRendered(settings, pages);
 
   const quiet = settings.quiet_start && settings.quiet_end ? { start: hhmm(settings.quiet_start), end: hhmm(settings.quiet_end) } : null;
   const body = {
@@ -29,7 +29,7 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
       push_id: pushId,
       pinned: settings.pinned_photo_id ? { page: "photos", item_id: settings.pinned_photo_id } : null,
     },
-    pages: pages.map((type) => ({
+    pages: pages.filter((type) => rendered.some((r) => r.page === type)).map((type) => ({
       type,
       item_interval_sec: type === "photos" ? settings.photo_interval_sec : 0,
       items: rendered

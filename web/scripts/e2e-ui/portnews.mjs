@@ -63,12 +63,12 @@ try {
     await p.getByLabel(/Account/).last().fill(a);
     await p.getByRole("button", { name: "Add holding" }).click();
   };
-  await add("aapl", "10", "150", "Roth IRA");
-  await p.getByRole("rowheader", { name: /AAPL/ }).waitFor({ timeout: 10000 });
-  await add("VOO", "5.5", "", "");
-  await p.getByRole("rowheader", { name: /VOO/ }).waitFor({ timeout: 10000 });
+  await add("zztest", "10", "150", "Roth IRA"); // fake tickers: never collide with real quotes
+  await p.getByRole("rowheader", { name: /ZZTEST/ }).waitFor({ timeout: 10000 });
+  await add("ZZTWO", "5.5", "", "");
+  await p.getByRole("rowheader", { name: /ZZTWO/ }).waitFor({ timeout: 10000 });
   const { data: lots } = await admin.from("portfolio_lots").select("ticker, shares, cost_basis, account_label").eq("user_id", owner.id).order("created_at");
-  check("two holdings saved, ticker uppercased, optional fields blank", lots.length === 2 && lots[0].ticker === "AAPL" && Number(lots[1].shares) === 5.5 && lots[1].cost_basis === null && lots[1].account_label === null, JSON.stringify(lots));
+  check("two holdings saved, ticker uppercased, optional fields blank", lots.length === 2 && lots[0].ticker === "ZZTEST" && Number(lots[1].shares) === 5.5 && lots[1].cost_basis === null && lots[1].account_label === null, JSON.stringify(lots));
 
   await add("not a ticker!", "1", "", "");
   await p.locator("[role=alert][class*=error]").waitFor();
@@ -76,39 +76,40 @@ try {
   await p.getByLabel("Ticker").last().fill("");
 
   // Quotes appear once present (simulate the Phase 3 job writing prices).
-  await admin.from("quotes").upsert([{ ticker: "AAPL", name: "Apple", last: 200, prev_close: 196, as_of: new Date().toISOString() }]);
+  await admin.from("quotes").upsert([{ ticker: "ZZTEST", name: "Test Co", last: 200, prev_close: 196, as_of: new Date().toISOString() }]);
   await p.reload({ waitUntil: "networkidle" });
   const body = await p.textContent("body");
   check("value = shares × price once quoted", body.includes("$2,000"));
   check("daily change shown (+$40)", body.includes("+$40.00 today") || body.includes("+$40 today"));
 
   // Edit, hide, delete.
-  await p.getByRole("row", { name: /VOO/ }).getByRole("button", { name: "Edit" }).click();
+  await p.getByRole("row", { name: /ZZTWO/ }).getByRole("button", { name: "Edit" }).click();
   await p.getByLabel("Shares").first().fill("6");
   await p.getByRole("button", { name: "Save holding" }).click();
   let vooShares = null;
   for (let t = 0; t < 20 && vooShares !== 6; t++) {
     await p.waitForTimeout(250);
-    vooShares = Number((await admin.from("portfolio_lots").select("shares").eq("user_id", owner.id).eq("ticker", "VOO").single()).data.shares);
+    vooShares = Number((await admin.from("portfolio_lots").select("shares").eq("user_id", owner.id).eq("ticker", "ZZTWO").single()).data.shares);
   }
   check("edit saved", vooShares === 6);
   await p.getByRole("button", { name: "Save holding" }).waitFor({ state: "detached" });
-  await p.getByRole("row", { name: /AAPL/ }).getByRole("button", { name: "Hide" }).click();
+  await p.getByRole("row", { name: /ZZTEST/ }).getByRole("button", { name: "Hide" }).click();
   await p.getByText("hidden from frame").waitFor({ timeout: 10000 });
-  check("hide saved", (await admin.from("portfolio_lots").select("hidden").eq("user_id", owner.id).eq("ticker", "AAPL").single()).data.hidden === true);
+  check("hide saved", (await admin.from("portfolio_lots").select("hidden").eq("user_id", owner.id).eq("ticker", "ZZTEST").single()).data.hidden === true);
   await p.reload({ waitUntil: "networkidle" });
   check("hidden holding still counts in the total", (await p.textContent("body")).includes("$2,000") && !(await p.textContent("body")).includes("$0.00"));
   const { data: seenLots } = await other.ssr.from("portfolio_lots").select("id");
   check("another account sees none of these holdings", (seenLots ?? []).length === 0);
   p.once("dialog", (d) => d.accept());
-  await p.getByRole("row", { name: /VOO/ }).getByRole("button", { name: "Delete" }).click();
-  await p.getByRole("rowheader", { name: /VOO/ }).waitFor({ state: "detached", timeout: 10000 });
+  await p.getByRole("row", { name: /ZZTWO/ }).getByRole("button", { name: "Delete" }).click();
+  await p.getByRole("rowheader", { name: /ZZTWO/ }).waitFor({ state: "detached", timeout: 10000 });
   check("delete removes the holding", ((await admin.from("portfolio_lots").select("id").eq("user_id", owner.id)).data ?? []).length === 1);
   await p.screenshot({ path: SHOTS + "portfolio.png", fullPage: true });
 
   // ---------------- News
   await p.goto(BASE + "/app/news", { waitUntil: "networkidle" });
-  check("news empty state", (await p.textContent("body")).includes("No stories yet"));
+  const { count: realStories } = await admin.from("news_items").select("*", { count: "exact", head: true });
+  if (!realStories) check("news empty state", (await p.textContent("body")).includes("No stories yet"));
   const now = Date.now();
   await admin.from("news_items").insert([
     { url: TEST_URLS[0], source: "bbc-world", section: "World", title: `E2E story with a summary ${stamp}`, extract: "Short extract one.", published_at: new Date(now - 30 * 60000).toISOString() },
@@ -132,7 +133,7 @@ try {
   await p.getByRole("dialog").waitFor({ state: "hidden" });
   await p.getByRole("button", { name: /without a summary/ }).click();
   check("without a summary, popup falls back to the extract", (await p.getByRole("dialog").textContent()).includes("Short extract two."));
-  await p.getByRole("button", { name: "Close" }).click();
+  await p.getByRole("button", { name: "Close", exact: true }).click();
   await p.screenshot({ path: SHOTS + "news.png", fullPage: true });
 
   // Phone.
@@ -153,7 +154,7 @@ try {
   await browser.close();
   await admin.from("news_items").delete().in("url", TEST_URLS);
   await admin.from("ai_cache").delete().in("key", TEST_URLS.map((u) => `news:${u}`));
-  await admin.from("quotes").delete().eq("ticker", "AAPL");
+  await admin.from("quotes").delete().eq("ticker", "ZZTEST"); // only the fake one
   for (const id of users) await admin.auth.admin.deleteUser(id).catch(() => {});
   await admin.from("allowed_emails").delete().in("email", emails);
   console.log(`\n${pass} passed, ${fail} failed · cleaned up test accounts, test stories and the test quote`);

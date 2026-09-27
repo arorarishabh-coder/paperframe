@@ -29,11 +29,11 @@ export function PhotoPage({
   imageUri: string; // pre-dithered to photoBox()
   caption: string;
   clock: Clock;
-  weather: Now;
+  weather: Now | null;
   profile: PanelProfile;
 }) {
   const box = photoBox(profile);
-  const cond = describeWeather(weather.code, weather.isDay);
+  const cond = weather ? describeWeather(weather.code, weather.isDay) : null;
 
   return (
     <Page width={profile.width} height={profile.height} style={{ flexDirection: "row" }}>
@@ -63,6 +63,7 @@ export function PhotoPage({
         <div style={{ display: "flex", width: "100%", flexDirection: "column", marginTop: "auto" }}>
           <HRule mb={18} />
         </div>
+        {weather && cond ? (
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <Icon name={cond.icon} width={46} stroke={1.75} />
           <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
@@ -70,6 +71,7 @@ export function PhotoPage({
             <Text style={{ fontSize: 13 }}>{cond.label}</Text>
           </div>
         </div>
+        ) : null}
       </div>
     </Page>
   );

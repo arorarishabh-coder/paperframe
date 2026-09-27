@@ -1,0 +1,227 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import type { RenderInput } from "@/render";
+import type { Clock, HomeData, NewsData, Now, PageType, PortfolioData } from "@/render/types";
+import { NEWS_SOURCES } from "@/lib/news-sources";
+import type { Settings } from "@/lib/settings";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { INDICES } from "./markets";
+import { loadSnapshot, nowFrom, weatherDataFrom, type Units } from "./weather";
+
+/**
+ * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
+ * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
+ */
+const RENDER_VERSION = "r4"; // r4: home top story column, news title clamp, portfolio spacing
+
+export type PageItem = { page: PageType; item_id: string; hash: string; build: () => Promise<RenderInput> };
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+export function clockFor(timeZone: string, at = new Date()): Clock & { year: number; month: number; day: number } {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "numeric", day: "numeric", weekday: "long", hour: "numeric", minute: "2-digit", hour12: true })
+      .formatToParts(at)
+      .map((p) => [p.type, p.value]),
+  );
+  const month = Number(parts.month) - 1;
+  const day = Number(parts.day);
+  const year = Number(parts.year);
+  return {
+    time: `${parts.hour}:${parts.minute}`,
+    ampm: (parts.dayPeriod ?? "AM").toUpperCase(),
+    date: `${MONTHS[month]} ${day}, ${year}`,
+    weekday: parts.weekday,
+    shortDate: `${parts.weekday}, ${MONTHS[month]} ${day}`,
+    year,
+    month,
+    day,
+  };
+}
+
+const fingerprint = (v: unknown) => createHash("sha1").update(RENDER_VERSION + JSON.stringify(v)).digest("hex");
+const shortName = (n: string | null, fallback: string) =>
+  (n ?? fallback)
+    .replace(/,?\s+(Inc\.?|Incorporated|Corporation|Corp\.?|Co\.?|Ltd\.?|plc|Holdings|Company|Class [A-Z]|New)\b\.?/gi, "")
+    .replace(/\s+ETF$/i, " ETF")
+    .trim()
+    .slice(0, 22);
+
+async function download(url: string): Promise<Buffer | undefined> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(10000), headers: { "User-Agent": "Mozilla/5.0 (Paperframe)" } });
+    if (!res.ok) return undefined;
+    return Buffer.from(await res.arrayBuffer());
+  } catch {
+    return undefined;
+  }
+}
+
+export async function pageItems(s: Settings & { city: string | null; lat: number | null; lon: number | null; units: Units }): Promise<PageItem[]> {
+  const db = createAdminClient();
+  const uid = s.user_id;
+  const clock = clockFor(s.timezone);
+  const { year, month, day, ...clockOnly } = clock;
+  // The device redraws the time each minute, so the time is NOT part of any fingerprint; the date is.
+  const dateKey = clock.date;
+
+  // ---------------------------------------------------------------- data
+  const snap = s.lat != null && s.lon != null ? await loadSnapshot(s.lat, s.lon, s.units) : null;
+  const now: Now | null = snap ? nowFrom(snap, s.units) : null;
+
+  const { data: lots } = await db.from("portfolio_lots").select("ticker, shares, hidden").eq("user_id", uid);
+  const tickers = [...new Set((lots ?? []).map((l) => l.ticker as string))];
+  const symbols = [...tickers, ...INDICES.map((i) => i.symbol)];
+  const { data: quotes } = await db.from("quotes").select("ticker, name, last, prev_close, as_of").in("ticker", symbols);
+  const q = new Map((quotes ?? []).map((r) => [r.ticker as string, r]));
+  const since = new Date(Date.now() - 32 * 86400_000).toISOString().slice(0, 10);
+  const { data: hist } = await db.from("quote_history").select("ticker, day, close").in("ticker", symbols).gte("day", since).order("day");
+  const closes = new Map<string, { day: string; close: number }[]>();
+  for (const h of hist ?? []) (closes.get(h.ticker) ?? closes.set(h.ticker, []).get(h.ticker)!).push({ day: h.day, close: Number(h.close) });
+
+  const { data: prefs } = await db.from("news_prefs").select("source, enabled").eq("user_id", uid);
+  const off = new Set((prefs ?? []).filter((p) => !p.enabled).map((p) => p.source));
+  const sources = NEWS_SOURCES.filter((n) => !off.has(n.id)).map((n) => n.id as string);
+  const { data: stories } = sources.length
+    ? await db
+        .from("news_items")
+        .select("url, section, title, extract, image_url, published_at")
+        .in("source", sources)
+        .not("extract", "is", null)
+        .order("published_at", { ascending: false, nullsFirst: false })
+        .limit(12)
+    : { data: [] };
+
+  // ---------------------------------------------------------------- portfolio numbers
+  const priced = (lots ?? []).filter((l) => q.get(l.ticker)?.last != null);
+  const valueOf = (l: { ticker: string; shares: number }) => Number(l.shares) * Number(q.get(l.ticker)!.last);
+  const total = priced.reduce((sum, l) => sum + valueOf(l), 0);
+  const dayChange = priced.reduce((sum, l) => {
+    const r = q.get(l.ticker)!;
+    return sum + Number(l.shares) * (Number(r.last) - Number(r.prev_close ?? r.last));
+  }, 0);
+  const dayChangePct = total - dayChange ? (dayChange / (total - dayChange)) * 100 : 0;
+  const pct = (sym: string) => {
+    const r = q.get(sym);
+    return r?.last != null && r.prev_close ? ((Number(r.last) - Number(r.prev_close)) / Number(r.prev_close)) * 100 : null;
+  };
+
+  const items: PageItem[] = [];
+
+  // ---------------------------------------------------------------- home (always)
+  const home: HomeData = {
+    clock: clockOnly,
+    month: { year, month, today: day },
+    weather: now,
+    portfolio: priced.length ? { total, changePct: dayChangePct } : null,
+    markets: (["^GSPC", "^IXIC", "^DJI"] as const)
+      .map((sym, i) => ({ name: ["S&P 500", "Nasdaq", "Dow"][i], changePct: pct(sym) }))
+      .filter((m): m is { name: string; changePct: number } => m.changePct != null),
+    topStory: stories?.[0] ? { title: stories[0].title, dek: stories[0].extract ?? "" } : null,
+  };
+  items.push({
+    page: "home",
+    item_id: "home",
+    hash: fingerprint({ ...home, clock: dateKey }),
+    build: async () => ({ type: "home", data: home }),
+  });
+
+  // ---------------------------------------------------------------- weather (needs a city)
+  if (snap && s.city) {
+    const w = weatherDataFrom(snap, s.units, s.city, clockOnly);
+    items.push({ page: "weather", item_id: "weather", hash: fingerprint({ ...w, clock: [dateKey, w.clock.time, w.clock.ampm] }), build: async () => ({ type: "weather", data: w }) });
+  }
+
+  // ---------------------------------------------------------------- photos (one item per photo)
+  const { data: photos } = await db.from("photos").select("id, original_path, caption").eq("user_id", uid).order("position").order("created_at");
+  for (const p of photos ?? []) {
+    items.push({
+      page: "photos",
+      item_id: p.id,
+      hash: fingerprint({ p: p.id, path: p.original_path, caption: p.caption ?? "", now, dateKey }),
+      build: async () => {
+        const { data: blob } = await db.storage.from("photos").download(p.original_path);
+        if (!blob) throw new Error(`photo ${p.id} missing`);
+        return { type: "photos", data: { image: Buffer.from(await blob.arrayBuffer()), caption: p.caption ?? "", clock: clockOnly, weather: now } };
+      },
+    });
+  }
+
+  // ---------------------------------------------------------------- portfolio (needs priced holdings)
+  const shown = priced.filter((l) => !l.hidden);
+  if (shown.length) {
+    // Portfolio value per day over ~1 month, using each holding's latest close on or before that day.
+    const days = [...new Set(tickers.flatMap((t) => (closes.get(t) ?? []).map((c) => c.day)))].sort();
+    const history = days.map((d) =>
+      priced.reduce((sum, l) => {
+        const series = closes.get(l.ticker) ?? [];
+        const c = [...series].reverse().find((x) => x.day <= d)?.close ?? Number(q.get(l.ticker)!.last);
+        return sum + Number(l.shares) * c;
+      }, 0),
+    );
+    const labelDays = days.length >= 4 ? [0, 1, 2, 3].map((k) => days[Math.round((k * (days.length - 1)) / 3)]) : days;
+    const fmtDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    const fmtLevel = (sym: string, v: number) =>
+      sym === "^TNX" ? `${v.toFixed(2)}%` : v.toLocaleString("en-US", { maximumFractionDigits: v >= 1000 ? 0 : 2 });
+    const asOf = (quotes ?? []).map((r) => r.as_of).filter(Boolean).sort().at(-1);
+    const data: PortfolioData = {
+      asOf: asOf ? new Date(asOf).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: s.timezone }) : "—",
+      total,
+      dayChange,
+      dayChangePct,
+      range: "1M",
+      rangeChangePct: history.length > 1 && history[0] ? ((history.at(-1)! - history[0]) / history[0]) * 100 : 0,
+      history: history.length > 1 ? history : [total, total],
+      historyLabels: labelDays.map(fmtDay),
+      markets: INDICES.filter((i) => q.get(i.symbol)?.last != null).map((i) => {
+        const r = q.get(i.symbol)!;
+        const last = Number(r.last);
+        const prev = Number(r.prev_close ?? last);
+        const change = i.symbol === "^TNX" ? `${last - prev >= 0 ? "+" : "−"}${Math.abs(last - prev).toFixed(2)}` : `${last >= prev ? "+" : "−"}${Math.abs(((last - prev) / prev) * 100).toFixed(2)}%`;
+        return { name: i.name, value: fmtLevel(i.symbol, last), change, up: last >= prev, spark: (closes.get(i.symbol) ?? []).slice(-24).map((c) => c.close) };
+      }),
+      holdings: shown
+        .map((l) => ({ symbol: l.ticker, name: shortName(q.get(l.ticker)!.name, l.ticker), value: valueOf(l), changePct: pct(l.ticker) ?? 0 }))
+        .sort((a, b) => b.value - a.value)
+        .slice(0, 8),
+      headlines: [],
+      note: "Delayed quotes · Finnhub & Yahoo",
+    };
+    const { data: hl } = await db.from("ai_cache").select("value").eq("key", "market:headlines").maybeSingle();
+    try {
+      data.headlines = hl ? (JSON.parse(hl.value) as string[]).slice(0, 2) : [];
+    } catch {
+      data.headlines = [];
+    }
+    items.push({ page: "portfolio", item_id: "portfolio", hash: fingerprint({ ...data, dateKey }), build: async () => ({ type: "portfolio", data }) });
+  }
+
+  // ---------------------------------------------------------------- news (3 stories per screen)
+  const list = stories ?? [];
+  for (let i = 0; i < list.length && i < 12; i += 3) {
+    const trio = list.slice(i, i + 3);
+    const screen = i / 3 + 1;
+    items.push({
+      page: "news",
+      item_id: `news-${screen}`,
+      hash: fingerprint({ trio: trio.map((t) => [t.url, t.title, t.extract, t.image_url]), dateKey }),
+      build: async () => {
+        const data: NewsData = {
+          clock: clockOnly,
+          edition: Number(clock.time.split(":")[0]) < 12 && clock.ampm === "AM" ? "Morning" : clock.ampm === "PM" && Number(clock.time.split(":")[0]) >= 5 && Number(clock.time.split(":")[0]) !== 12 ? "Evening" : "Afternoon",
+          stories: await Promise.all(
+            trio.map(async (t) => ({
+              kicker: t.section ?? "News",
+              title: t.title,
+              body: t.extract ?? "",
+              image: t.image_url ? await download(t.image_url) : undefined,
+            })),
+          ),
+        };
+        return { type: "news", data };
+      },
+    });
+  }
+
+  return items;
+}
