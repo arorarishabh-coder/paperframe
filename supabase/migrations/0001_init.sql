@@ -1,4 +1,4 @@
--- Paperframe v1 schema (not yet applied; edited in place after QA 2026-09-26)
+-- Paperframe v1 schema (applied 2026-09-27; later changes go in new numbered migrations)
 create extension if not exists pgcrypto;
 
 -- ---------------------------------------------------------------- per-user

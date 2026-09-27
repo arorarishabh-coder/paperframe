@@ -57,3 +57,8 @@
 - **Built:** migration 0002 (private `renders` bucket, Postgres rate limiting, token/claim indexes); device endpoints register/sync/image/ack; app endpoints claim/unclaim/log; Home frame card (claim, rename, status, log, disconnect). Claimed frames get sample renders until Phase 3.
 - **Found:** supabase-js now needs a WebSocket (Node 22+). The Next server is unaffected (it provides one; verified with a live register). Plain Node scripts pass `ws` as the transport. Vercel runs Node 22.
 - **QA:** `npm run e2e:device` 25/25: real agent registers, shows code, gets claimed, syncs, caches 6 bitmaps, acks. Wrong/unauthenticated/reused codes are refused, 304s work, a second account can't see/log/disconnect the frame, disconnect rotates the code, and a re-registered serial never inherits the owner while the old token dies. Browser check of the frame card (claim, wrong code, rename persisted, status) on desktop + phone: no errors, no overflow. db:rls-check 33/33 after the migration. Cleanup verified: only the real account remains.
+
+## 2026-09-27 — QA round 2 remediation
+- **Input:** `docs/qa/QA-2026-09-27-0133.md` (no P0/P1, 6 P2, 11 P3; the prior remediation holds).
+- **Action:** migration 0003 (photo ownership constraints, composite FKs, TRUNCATE revoked, bucket limits); rls-check grew to 55 cases; security headers; cached previews; host-header trust limited to Vercel; stricter `safeNext`; versioned service worker; deep link when signed in; official Google mark. See `docs/qa/REMEDIATION-2026-09-27b.md`.
+- **Open:** D6 (open sign-up vs invite-only) is the user's call.

@@ -1,6 +1,7 @@
 // Paperframe service worker: installable app + an offline screen. It never caches
 // API, auth or user data, so nothing private is ever served from a stale cache.
-const VERSION = "pf-v1";
+// Registered as /sw.js?v=<build id>, so each deploy gets a fresh cache.
+const VERSION = "pf-" + (new URL(self.location.href).searchParams.get("v") || "dev");
 const SHELL = ["/offline", "/icons/icon-192.png", "/icons/icon-512.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {

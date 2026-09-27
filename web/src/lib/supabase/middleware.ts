@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/env";
+import { safeNext } from "@/lib/safe-next";
 
 /** Refresh the session cookie on every request and keep signed-out visitors out of /app. */
 export async function updateSession(request: NextRequest) {
@@ -29,10 +30,8 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
   if (user && path === "/login") {
-    const url = request.nextUrl.clone();
-    url.pathname = "/app";
-    url.search = "";
-    return NextResponse.redirect(url);
+    const dest = new URL(safeNext(request.nextUrl.searchParams.get("next")), request.url);
+    return NextResponse.redirect(dest);
   }
   return response;
 }
