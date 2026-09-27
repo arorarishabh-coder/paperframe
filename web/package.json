@@ -9,7 +9,9 @@
     "lint": "eslint",
     "render:samples": "tsx --tsconfig tsconfig.scripts.json scripts/render-samples.ts",
     "render:stress": "tsx --tsconfig tsconfig.scripts.json scripts/render-samples.ts --stress",
-    "icons": "tsx --tsconfig tsconfig.scripts.json scripts/make-icons.tsx"
+    "icons": "tsx --tsconfig tsconfig.scripts.json scripts/make-icons.tsx",
+    "db:migrate": "node scripts/db/migrate.mjs",
+    "db:rls-check": "node scripts/db/rls-check.mjs"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
@@ -24,10 +26,12 @@
   "devDependencies": {
     "@eslint/eslintrc": "^3",
     "@types/node": "^20",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "15.5.26",
+    "pg": "^8.23.0",
     "tsx": "^4.23.15",
     "typescript": "^5"
   }

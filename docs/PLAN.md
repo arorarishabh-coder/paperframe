@@ -28,8 +28,9 @@ Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
 - [x] Google sign-in flow: `/login`, `/auth/callback` (PKCE code exchange, safe `next`), POST-only `/auth/signout`, session middleware guarding `/app`
 - [x] App shell: header nav / phone tab bar, Home with frame status + swipe preview of the 5 pages; section stubs
 - [x] Google provider enabled; real sign-in verified end to end 2026-09-27 (user created via Google, email confirmed)
-- [ ] Apply `0001_init.sql` (needs `SUPABASE_DB_URL` in `.env.local`)
-- [ ] Supabase Storage `photos` bucket + RLS + signed upload
+- [x] Applied `0001_init.sql` to Supabase (2026-09-27) via `npm run db:migrate` (tracked in `_migrations`)
+- [x] Supabase Storage `photos` bucket (private) + per-user folder policies
+- [ ] Signed upload flow (Phase 4 Photos screen)
 
 ## Phase 1b — Device API (server side), added from QA-02
 - [ ] `POST /api/device/register`: hash token (sha256), unclaim on re-register, random 6-digit claim code (15 min expiry), rate limit
@@ -38,7 +39,7 @@ Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
 - [ ] `GET /api/device/image/[path]`: bearer-token check, stream from Supabase Storage
 - [ ] `POST /api/device/ack`: `last_sync_at`, `current_page`, `log_tail`
 - [ ] Contract test: run `device/tests` against the real routes (not just the mock)
-- [ ] Apply `0001_init.sql` to Supabase and verify RLS/column grants live (can't be checked offline)
+- [x] RLS/column grants verified live: `npm run db:rls-check` passes 33/33 (settings, devices, caption history, rendered pages, shared data, anon, storage)
 
 ## Phase 2 — Renderer (shared by preview + device) ✅ 2026-09-26
 - [x] Panel profile 800×480 1-bit

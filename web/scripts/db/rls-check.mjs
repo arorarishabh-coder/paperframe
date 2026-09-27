@@ -1,0 +1,80 @@
+// Live security check: impersonates two users + an anonymous visitor and tries allowed/forbidden
+// actions against the real database, inside a transaction that is always rolled back.
+// Usage: npm run db:rls-check   (exit code 1 on any failure)
+import { dbUrl } from "./env.mjs";
+import pg from "pg";
+const c = new pg.Client({ connectionString: dbUrl(), ssl: { rejectUnauthorized: false } });
+await c.connect();
+const A = "00000000-0000-4000-a000-00000000000a", B = "00000000-0000-4000-a000-00000000000b";
+let pass = 0, fail = 0;
+const as = async (who) => {
+  await c.query("reset role");
+  if (who === "admin") return;
+  if (who === "anon") { await c.query("set local role anon"); await c.query(`select set_config('request.jwt.claims','{"role":"anon"}',true)`); return; }
+  await c.query("set local role authenticated");
+  await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: who, role: "authenticated" })]);
+};
+async function check(name, who, sql, expect, params = []) {
+  await c.query("savepoint s");
+  let got;
+  try { await as(who); const r = await c.query(sql, params); got = r.command === "SELECT" ? `rows:${r.rowCount}` : `ok:${r.rowCount}`; }
+  catch (e) { got = `error:${e.code}`; }
+  await c.query("rollback to savepoint s");
+  const ok = typeof expect === "function" ? expect(got) : got === expect;
+  ok ? pass++ : fail++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name.padEnd(62)} ${got}${ok ? "" : `  (expected ${expect})`}`);
+}
+const denied = (g) => g.startsWith("error:42501") || g === "ok:0" || g === "rows:0";
+await c.query("begin");
+// fixtures as admin (rolled back at the end)
+for (const id of [A, B]) await c.query("insert into auth.users (id, email, aud, role, instance_id) values ($1, $2, 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000')", [id, `${id.slice(-1)}@test.invalid`]);
+await c.query("insert into settings (user_id, city) values ($1,'A-town')", [A]);
+await c.query("insert into devices (hw_id, user_id, token_hash, claim_code) values ('hw-a', $1, 'secret-hash', '123456')", [A]);
+await c.query("insert into quotes (ticker, last) values ('AAPL', 227.5)");
+await c.query("insert into rendered_pages (user_id, page, item_id, image_path, etag) values ($1,'home','home','x','e')", [A]);
+
+console.log("-- settings");
+await check("A reads own settings", A, "select * from settings", "rows:1");
+await check("B cannot read A's settings", B, "select * from settings", "rows:0");
+await check("B cannot insert settings as A", B, "insert into settings (user_id) values ($1)", (g) => g.startsWith("error:42501"), [A]);
+await check("B can insert own settings", B, "insert into settings (user_id) values ($1)", "ok:1", [B]);
+await check("page_order rejects unknown pages", B, "insert into settings (user_id, page_order) values ($1, array['home','bogus'])", "error:23514", [B]);
+await check("default page_order includes home", "admin", "select 1 from settings where 'home' = any(page_order) and user_id=$1", "rows:1", [A]);
+console.log("-- devices (server-managed)");
+await check("A sees own device (safe columns)", A, "select id, name, last_sync_at from devices", "rows:1");
+await check("A cannot read token_hash", A, "select token_hash from devices", "error:42501");
+await check("A cannot read claim_code", A, "select claim_code from devices", "error:42501");
+await check("B cannot see A's device", B, "select id from devices", "rows:0");
+await check("A can rename own device (by id, as the app does)", A, "update devices set name='Kitchen' where id=(select id from devices limit 1)", "ok:1");
+await check("A cannot filter devices by hidden hw_id", A, "update devices set name='x' where hw_id='hw-a'", "error:42501");
+await check("A cannot change token_hash", A, "update devices set token_hash='x'", "error:42501");
+await check("A cannot reassign user_id (claim) directly", A, "update devices set user_id=$1", "error:42501", [B]);
+await check("A cannot insert a device", A, "insert into devices (hw_id, token_hash) values ('hw-z','h')", "error:42501");
+await check("A cannot delete a device", A, "delete from devices", "error:42501");
+await check("B cannot rename A's device", B, "update devices set name='pwned'", denied);
+console.log("-- caption history (append-only)");
+await check("A appends own caption", A, "insert into caption_history (user_id, caption_id, caption) values ($1,'c1','hi')", "ok:1", [A]);
+await check("A cannot append for B", A, "insert into caption_history (user_id, caption_id, caption) values ($1,'c1','hi')", (g) => g.startsWith("error:42501"), [B]);
+await check("A cannot delete history", A, "delete from caption_history", "error:42501");
+await check("A cannot update history", A, "update caption_history set caption='x'", "error:42501");
+console.log("-- rendered pages / shared data");
+await check("A reads own rendered pages", A, "select * from rendered_pages", "rows:1");
+await check("A cannot write rendered pages", A, "insert into rendered_pages (user_id, page, item_id, image_path, etag) values ($1,'news','n','x','e')", (g) => g.startsWith("error:42501"), [A]);
+await check("signed-in user reads quotes", A, "select * from quotes", "rows:1");
+await check("signed-in user cannot write quotes", A, "insert into quotes (ticker) values ('X')", (g) => g.startsWith("error:42501"));
+await check("signed-in user cannot read ai_cache", A, "select * from ai_cache", "rows:0");
+console.log("-- anonymous visitor");
+await check("anon cannot read settings", "anon", "select * from settings", denied);
+await check("anon cannot read devices", "anon", "select id from devices", denied);
+await check("anon cannot read quotes", "anon", "select * from quotes", denied);
+console.log("-- storage bucket");
+await check("A can upload into own folder", A, "insert into storage.objects (bucket_id, name, owner) values ('photos', $1, $2)", "ok:1", [`${A}/p1/original.jpg`, A]);
+await check("A cannot upload into B's folder", A, "insert into storage.objects (bucket_id, name, owner) values ('photos', $1, $2)", (g) => g.startsWith("error:42501"), [`${B}/p1/original.jpg`, A]);
+await c.query("insert into storage.objects (bucket_id, name) values ('photos', $1)", [`${A}/p2/original.jpg`]);
+await check("B cannot list A's photos", B, "select name from storage.objects where bucket_id='photos'", "rows:0");
+await check("A lists own photos", A, "select name from storage.objects where bucket_id='photos'", "rows:1");
+await c.query("rollback");
+const left = await c.query("select (select count(*) from auth.users where email like '%@test.invalid') u, (select count(*) from settings) s, (select count(*) from devices) d");
+console.log(`\n${pass} passed, ${fail} failed | rolled back; leftovers: ${JSON.stringify(left.rows[0])}`);
+await c.end();
+if (fail) process.exitCode = 1;

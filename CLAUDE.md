@@ -22,3 +22,4 @@ E-ink frame (Pi + Waveshare 7.5" 800×480 B/W) + Next.js PWA. Spec: `docs/PRD.md
 - `npm run render:samples`, then inspect every PNG, plus zoomed crops of small type (degree signs, %, reversed text).
 - Playwright screenshot of each PWA screen (mobile + desktop).
 - `cd device && python -m pytest -q`.
+- After any schema change: `cd web && npm run db:migrate && npm run db:rls-check` (live security test, always rolled back).

@@ -45,3 +45,9 @@
 ## 2026-09-27 — Google sign-in live
 - **Setup issues fixed with the user:** Supabase first had a client *name* and a password in the ID/secret fields; it then still pointed at an older Google client, which caused `redirect_uri_mismatch`. The user switched to a dedicated client, and the fix was confirmed by polling Google's authorize flow (accepted after ~8 min of propagation).
 - **Verified:** real Google sign-in from the browser. The Supabase admin API shows 1 user (provider google, email confirmed); the user landed on /app.
+
+## 2026-09-27 — Database live
+- **Connection:** the DB URL had the example's `…` in the host. I found the region by probing (us-west-2) and corrected the host. The first password was rejected (not the DB password); the user reset it. The value is stored URL-encoded because the password contains `@`.
+- **Applied:** `0001_init.sql` in one transaction: 12 tables with RLS on all, a private `photos` bucket, 16 policies. Added `npm run db:migrate` (ordered, transactional, tracked in `_migrations`).
+- **Verified live:** `npm run db:rls-check`, 33/33. Owner isolation; devices are read-only except rename, and `token_hash`/`claim_code`/`hw_id` are hidden; caption history is append-only; rendered pages are server-only; anon sees nothing; storage folder isolation. The one initial "failure" showed that filtering by hidden `hw_id` is denied, which is correct; the app renames by `id`.
+- **Next:** Phase 1b device API.
