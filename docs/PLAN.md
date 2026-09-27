@@ -7,6 +7,7 @@ Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
 - Hosting: **Vercel** (Next.js, Node runtime). Scheduled jobs are triggered by a free external cron (GitHub Actions) calling `/api/jobs/*` with `CRON_SECRET`, because Vercel Hobby cron runs only once a day.
 - Storage: **Supabase Storage** (private `photos` bucket, per-user RLS). This replaces Cloudflare R2 (decided 2026-09-26: one fewer account; 1 GB free is ~200+ phone photos). Revisit R2 if the library outgrows it.
 - Design: **`Files/Eink Frame v3.dc.html`** adapted to 800×480. Pages: **Home, Weather, Photo, Portfolio, Briefing** (Health screen dropped — needs iOS).
+- Accounts (user decision 2026-09-27): **any number of users**, each fully isolated: own data, photos, settings, frame. Enforced by RLS + storage folder policies and proven live by `npm run db:rls-check`. This supersedes PRD §2 "single household user". Every new user gets default settings on first sign-in.
 - AI: **Claude** (`claude-haiku-4-5-20251001`) server-side only.
 - Keys in `web/.env.local`: Supabase (URL, anon, service role), Anthropic, Finnhub, `NEXT_PUBLIC_SITE_URL`, `CRON_SECRET`. **Still needed:** a Google OAuth client, entered in the Supabase dashboard (not the env file).
 
@@ -32,14 +33,15 @@ Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
 - [x] Supabase Storage `photos` bucket (private) + per-user folder policies
 - [ ] Signed upload flow (Phase 4 Photos screen)
 
-## Phase 1b — Device API (server side), added from QA-02
-- [ ] `POST /api/device/register`: hash token (sha256), unclaim on re-register, random 6-digit claim code (15 min expiry), rate limit
-- [ ] `POST /api/device/claim` (user session): code → `user_id`, 5-attempt lockout
-- [ ] `GET /api/device/sync`: build manifest from settings + `rendered_pages`, attach `overlaysFor(page)`, `item_interval_sec`, `pinned`; ETag/304
-- [ ] `GET /api/device/image/[path]`: bearer-token check, stream from Supabase Storage
-- [ ] `POST /api/device/ack`: `last_sync_at`, `current_page`, `log_tail`
-- [ ] Contract test: run `device/tests` against the real routes (not just the mock)
-- [x] RLS/column grants verified live: `npm run db:rls-check` passes 33/33 (settings, devices, caption history, rendered pages, shared data, anon, storage)
+## Phase 1b — Device API (server side) ✅ 2026-09-27
+- [x] `POST /api/device/register`: sha256-hashed token, **always unclaims**, random 6-digit code (15 min, rotates on sync), 5/min/IP rate limit (Postgres-backed)
+- [x] `POST /api/device/claim` (session): 5 tries / 15 min / account, can't take a claimed frame, creates default settings
+- [x] `GET /api/device/sync`: manifest from the owner's settings + `rendered_pages`, clock overlays, `item_interval_sec`, `pinned`, ETag/304
+- [x] `GET /api/device/image/[page]/[item]`: owner's bitmap only, from the private `renders` bucket
+- [x] `POST /api/device/ack`, `POST /api/device/unclaim`, `GET /api/device/log` (owner-checked)
+- [x] Home frame card: claim by code, rename (RLS column grant), status, download log, disconnect
+- [x] `npm run e2e:device`: the real Pi agent against the real API + DB, 25/25 (2 throwaway accounts, fully cleaned up)
+- [ ] INTERIM: claimed frames show **sample** renders; Phase 3 renders per-user live data and marks rows dirty
 
 ## Phase 2 — Renderer (shared by preview + device) ✅ 2026-09-26
 - [x] Panel profile 800×480 1-bit

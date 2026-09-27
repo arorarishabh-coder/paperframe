@@ -1,0 +1,138 @@
+// End-to-end: the real Pi agent (device/) against the real device API + Supabase.
+// Uses two throwaway test accounts and removes everything it creates.
+// Usage: start a server (e.g. port 3001), then:  E2E_BASE=http://127.0.0.1:3001 node scripts/e2e-device.mjs
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createClient } from "@supabase/supabase-js";
+import { createServerClient } from "@supabase/ssr";
+import WebSocket from "ws";
+
+// Plain Node 20 has no global WebSocket, which supabase-js needs (Next.js supplies one in the app).
+const realtime = { transport: WebSocket };
+
+const BASE = process.env.E2E_BASE || "http://127.0.0.1:3001";
+const env = Object.fromEntries(
+  fs.readFileSync(path.join(process.cwd(), ".env.local"), "utf8").split(/\r?\n/).filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]),
+);
+const URL_ = env.NEXT_PUBLIC_SUPABASE_URL, ANON = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const admin = createClient(URL_, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false }, realtime });
+
+let pass = 0, fail = 0;
+const check = (name, ok, detail = "") => { ok ? pass++ : fail++; console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- test accounts with real session cookies (exactly what the browser would send)
+const stamp = Date.now().toString(36);
+const users = [];
+async function testUser(tag) {
+  const email = `e2e-${tag}-${stamp}@paperframe.invalid`, password = `Pf-${stamp}-${Math.random().toString(36).slice(2)}!`;
+  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  if (error) throw error;
+  users.push(data.user.id);
+  const jar = new Map();
+  const ssr = createServerClient(URL_, ANON, { realtime, cookies: { getAll: () => [...jar].map(([name, value]) => ({ name, value })), setAll: (list) => list.forEach(({ name, value }) => (value ? jar.set(name, value) : jar.delete(name))) } });
+  const { error: e2 } = await ssr.auth.signInWithPassword({ email, password });
+  if (e2) throw e2;
+  return { id: data.user.id, cookie: [...jar].map(([n, v]) => `${n}=${v}`).join("; ") };
+}
+const post = (p, body, cookie) => fetch(BASE + p, { method: "POST", headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body) });
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pf-e2e-"));
+let agent;
+let deviceId = null; // the one frame this test creates; cleanup deletes only it
+try {
+  const u1 = await testUser("owner"), u2 = await testUser("other");
+
+  // ---------- 1. the real agent boots and registers
+  agent = spawn("python", ["-m", "paperframe"], {
+    cwd: path.join(process.cwd(), "..", "device"),
+    env: { ...process.env, PAPERFRAME_CONFIG: path.join(tmp, "none.toml"), PAPERFRAME_SERVER: BASE, PAPERFRAME_DISPLAY: "mock", PAPERFRAME_STATE_DIR: path.join(tmp, "state"), PAPERFRAME_MOCK_OUT: path.join(tmp, "frames") },
+  });
+  let log = "";
+  agent.stdout.on("data", (d) => (log += d));
+  agent.stderr.on("data", (d) => (log += d));
+  const statePath = path.join(tmp, "state", "state.json");
+  for (let i = 0; i < 40 && !fs.existsSync(statePath); i++) await sleep(500);
+  await sleep(1500);
+  const st = JSON.parse(fs.readFileSync(statePath, "utf8"));
+  check("agent registered and shows a claim code", /^\d{6}$/.test(st.claim_code ?? ""), `code ${st.claim_code}`);
+  check("claim screen drawn (full refresh)", fs.readdirSync(path.join(tmp, "frames")).some((f) => f.includes("full")));
+  deviceId = st.device_id;
+  const token = st.token;
+  const devHeaders = { Authorization: `Bearer ${token}` };
+  const { data: row } = await admin.from("devices").select("id, token_hash, user_id").eq("id", st.device_id).single();
+  check("server stores only the token hash", row && row.token_hash !== token && row.token_hash.length === 64 && row.user_id === null);
+
+  // ---------- 2. claiming
+  check("wrong code is refused", (await post("/api/device/claim", { code: "000000" === st.claim_code ? "111111" : "000000" }, u1.cookie)).status === 404);
+  check("claim without signing in is refused", (await post("/api/device/claim", { code: st.claim_code })).status === 401);
+  const unclaimedImg = await fetch(`${BASE}/api/device/image/home/home`, { headers: devHeaders });
+  check("unclaimed device gets no images", unclaimedImg.status === 403);
+  const claim = await post("/api/device/claim", { code: st.claim_code }, u1.cookie);
+  check("owner claims the frame with its code", claim.status === 200, `HTTP ${claim.status}`);
+  check("the same code can't be reused by another account", (await post("/api/device/claim", { code: st.claim_code }, u2.cookie)).status === 404);
+
+  // ---------- 3. the agent picks up the claim (unclaimed poll = 10 s) and shows pages
+  let current = null;
+  for (let i = 0; i < 60 && !current; i++) {
+    await sleep(1000);
+    current = (await admin.from("devices").select("current_page").eq("id", st.device_id).single()).data?.current_page;
+  }
+  check("agent synced, downloaded pages and acked what's on the glass", !!current, `showing ${current}`);
+  const frames = fs.readdirSync(path.join(tmp, "frames")).filter((f) => f.startsWith("frame-"));
+  check("page frames were drawn after the claim screen", frames.length >= 2, `${frames.length} refreshes`);
+  const cached = fs.readdirSync(path.join(tmp, "state", "cache"));
+  check("all 6 page bitmaps cached on the device", cached.length === 6, `${cached.length} files`);
+
+  // ---------- 4. contract details against the real server
+  const s1 = await fetch(`${BASE}/api/device/sync`, { headers: devHeaders });
+  const manifest = await s1.json();
+  check("sync lists the 5 pages in the default order", manifest.pages?.map((p) => p.type).join(",") === "home,weather,photos,portfolio,news");
+  check("home + photo items carry the clock overlay", manifest.pages.find((p) => p.type === "home").items[0].overlays[0]?.kind === "clock" && manifest.pages.find((p) => p.type === "photos").items[0].overlays[0]?.kind === "clock");
+  check("photos rotate on the photo interval", manifest.pages.find((p) => p.type === "photos").item_interval_sec === 780);
+  const s2 = await fetch(`${BASE}/api/device/sync`, { headers: { ...devHeaders, "If-None-Match": s1.headers.get("etag") } });
+  check("unchanged manifest answers 304", s2.status === 304);
+  check("unknown token is rejected", (await fetch(`${BASE}/api/device/sync`, { headers: { Authorization: "Bearer not-a-real-token-xxxxxxxxxxxx" } })).status === 401);
+
+  // ---------- 5. isolation between accounts
+  const other = createServerClient(URL_, ANON, { realtime, cookies: { getAll: () => u2.cookie.split("; ").map((c) => ({ name: c.slice(0, c.indexOf("=")), value: c.slice(c.indexOf("=") + 1) })), setAll: () => {} } });
+  const { data: seen } = await other.from("devices").select("id");
+  check("another account can't see the frame", (seen ?? []).length === 0);
+  check("another account can't download its log", (await fetch(`${BASE}/api/device/log?id=${st.device_id}`, { headers: { Cookie: u2.cookie } })).status === 404);
+  check("another account can't disconnect it", (await post("/api/device/unclaim", { id: st.device_id }, u2.cookie)).status === 404);
+  const logRes = await fetch(`${BASE}/api/device/log?id=${st.device_id}`, { headers: { Cookie: u1.cookie } });
+  check("owner downloads the frame's log", logRes.status === 200 && (await logRes.text()).includes("paperframe"));
+
+  // ---------- 6. disconnect → device shows a fresh code
+  check("owner disconnects the frame", (await post("/api/device/unclaim", { id: st.device_id }, u1.cookie)).status === 200);
+  const after = await (await fetch(`${BASE}/api/device/sync`, { headers: devHeaders })).json();
+  check("disconnected frame is told to show a new code", after.claimed === false && /^\d{6}$/.test(after.claim_code) && after.claim_code !== st.claim_code);
+  check("disconnected frame gets no images", (await fetch(`${BASE}/api/device/image/home/home`, { headers: devHeaders })).status === 403);
+
+  // ---------- 7. re-registering (e.g. someone who knows the serial) never inherits an owner
+  await post("/api/device/claim", { code: after.claim_code }, u1.cookie);
+  const hw = (await admin.from("devices").select("hw_id").eq("id", st.device_id).single()).data.hw_id;
+  const hijack = await (await post("/api/device/register", { hw_id: hw, panel: "ws75v2", agent_version: "x" })).json();
+  const hs = await (await fetch(`${BASE}/api/device/sync`, { headers: { Authorization: `Bearer ${hijack.device_token}` } })).json();
+  check("re-registering a claimed serial yields an unclaimed device, no pages", hs.claimed === false && !hs.pages);
+  check("…and the old token stops working", (await fetch(`${BASE}/api/device/sync`, { headers: devHeaders })).status === 401);
+  if (fail) console.log("\n--- agent log ---\n" + log.slice(-3000));
+} catch (e) {
+  fail++;
+  console.log("ERROR", e);
+} finally {
+  agent?.kill();
+  // ---------- cleanup: everything this test created
+  for (const id of users) {
+    const { data: files } = await admin.from("rendered_pages").select("image_path").eq("user_id", id);
+    if (files?.length) await admin.storage.from("renders").remove(files.map((f) => f.image_path));
+  }
+  if (deviceId) await admin.from("devices").delete().eq("id", deviceId);
+  for (const id of users) await admin.auth.admin.deleteUser(id);
+  await admin.from("rate_events").delete().or(`key.like.register:%,${users.map((u) => `key.eq.claim:${u}`).join(",")}`);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  console.log(`\n${pass} passed, ${fail} failed · cleaned up ${users.length} test accounts and their frames`);
+  process.exitCode = fail ? 1 : 0;
+}

@@ -51,3 +51,9 @@
 - **Applied:** `0001_init.sql` in one transaction: 12 tables with RLS on all, a private `photos` bucket, 16 policies. Added `npm run db:migrate` (ordered, transactional, tracked in `_migrations`).
 - **Verified live:** `npm run db:rls-check`, 33/33. Owner isolation; devices are read-only except rename, and `token_hash`/`claim_code`/`hw_id` are hidden; caption history is append-only; rendered pages are server-only; anon sees nothing; storage folder isolation. The one initial "failure" showed that filtering by hidden `hw_id` is denied, which is correct; the app renames by `id`.
 - **Next:** Phase 1b device API.
+
+## 2026-09-27 — Phase 1b: device connection
+- **User decision:** any number of users, each fully isolated (supersedes PRD §2 single household). Default settings are created on first sign-in.
+- **Built:** migration 0002 (private `renders` bucket, Postgres rate limiting, token/claim indexes); device endpoints register/sync/image/ack; app endpoints claim/unclaim/log; Home frame card (claim, rename, status, log, disconnect). Claimed frames get sample renders until Phase 3.
+- **Found:** supabase-js now needs a WebSocket (Node 22+). The Next server is unaffected (it provides one; verified with a live register). Plain Node scripts pass `ws` as the transport. Vercel runs Node 22.
+- **QA:** `npm run e2e:device` 25/25: real agent registers, shows code, gets claimed, syncs, caches 6 bitmaps, acks. Wrong/unauthenticated/reused codes are refused, 304s work, a second account can't see/log/disconnect the frame, disconnect rotates the code, and a re-registered serial never inherits the owner while the old token dies. Browser check of the frame card (claim, wrong code, rename persisted, status) on desktop + phone: no errors, no overflow. db:rls-check 33/33 after the migration. Cleanup verified: only the real account remains.

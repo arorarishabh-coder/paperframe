@@ -21,7 +21,8 @@ async function check(name, who, sql, expect, params = []) {
   catch (e) { got = `error:${e.code}`; }
   await c.query("rollback to savepoint s");
   const ok = typeof expect === "function" ? expect(got) : got === expect;
-  ok ? pass++ : fail++;
+  if (ok) pass++;
+  else fail++;
   console.log(`${ok ? "PASS" : "FAIL"}  ${name.padEnd(62)} ${got}${ok ? "" : `  (expected ${expect})`}`);
 }
 const denied = (g) => g.startsWith("error:42501") || g === "ok:0" || g === "rows:0";

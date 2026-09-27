@@ -12,6 +12,7 @@
 The token is returned once, and the server stores only its sha256 hash. Registering an `hw_id` that already exists issues a new token, invalidates the old one, **and unclaims the device**: `user_id = null`, a fresh `claim_code`, `claimed: false`. The owner must claim it again. So knowing a Pi's serial number never grants access to anyone's data.
 - Claim codes are 6 random digits and expire after 15 minutes (`claim_expires_at`). `POST /api/device/claim` locks a code after 5 wrong attempts.
 - `/register` and `/claim` are rate-limited per IP (e.g. 5 per minute).
+- Endpoints as built: `/api/device/{register,sync,ack}`, images at `/api/device/image/<page>/<item_id>` (bearer token, owner-only). App-side (user session): `POST /api/device/claim {code}`, `POST /api/device/unclaim {id}`, `GET /api/device/log?id=`.
 - Status codes: register returns `200`. Item `etag` = lowercase hex sha1 of the PNG. An `image_url` on our own origin requires the bearer token.
 
 `GET /api/device/sync` — send `If-None-Match` with the last response's `ETag` header; the reply is `304` if nothing changed. A `401` means the token was revoked, so the device registers again.

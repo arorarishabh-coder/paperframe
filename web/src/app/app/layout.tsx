@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { ensureSettings } from "@/lib/settings";
 import { Nav } from "./nav";
 import styles from "./app.module.css";
 
@@ -10,6 +11,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login?next=/app");
+  await ensureSettings(user.id); // every account starts with its own default settings
 
   return (
     <div className={styles.shell}>

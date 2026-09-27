@@ -1,0 +1,24 @@
+import "server-only";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export type Settings = {
+  user_id: string;
+  timezone: string;
+  page_order: string[];
+  pages_enabled: string[];
+  auto_advance: boolean;
+  page_dwell_sec: number;
+  photo_interval_sec: number;
+  pinned_photo_id: string | null;
+  quiet_start: string | null;
+  quiet_end: string | null;
+};
+
+/** Every user gets a settings row with the schema defaults the first time we see them. Idempotent. */
+export async function ensureSettings(userId: string): Promise<Settings> {
+  const db = createAdminClient();
+  await db.from("settings").upsert({ user_id: userId }, { onConflict: "user_id", ignoreDuplicates: true });
+  const { data, error } = await db.from("settings").select("*").eq("user_id", userId).single();
+  if (error || !data) throw new Error(`settings for ${userId}: ${error?.message}`);
+  return data as Settings;
+}

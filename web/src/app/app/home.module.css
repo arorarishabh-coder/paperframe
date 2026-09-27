@@ -52,3 +52,45 @@
   .dot { font-size: 13px; padding: 6px 7px; }
   .arrow { display: none; }
 }
+
+/* Frame card */
+.claim, .connected { display: grid; gap: 10px; }
+.claimRow { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.codeInput {
+  font: inherit;
+  font-size: 22px;
+  letter-spacing: 0.12em;
+  padding: 10px 14px;
+  width: 11ch;
+  min-width: 0;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+}
+.connected .codeInput { width: min(100%, 24ch); letter-spacing: normal; font-size: 18px; }
+.primary {
+  font: inherit;
+  font-size: 17px;
+  min-height: 48px;
+  padding: 0 20px;
+  background: var(--ink);
+  color: var(--paper);
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.primary:disabled { opacity: 0.45; cursor: not-allowed; }
+.link {
+  font: inherit;
+  font-size: 15px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.actions { display: flex; gap: 20px; flex-wrap: wrap; }
+.error { font-style: italic; border-left: 2px solid var(--ink); padding-left: 12px; }

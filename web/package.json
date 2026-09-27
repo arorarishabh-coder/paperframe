@@ -11,7 +11,8 @@
     "render:stress": "tsx --tsconfig tsconfig.scripts.json scripts/render-samples.ts --stress",
     "icons": "tsx --tsconfig tsconfig.scripts.json scripts/make-icons.tsx",
     "db:migrate": "node scripts/db/migrate.mjs",
-    "db:rls-check": "node scripts/db/rls-check.mjs"
+    "db:rls-check": "node scripts/db/rls-check.mjs",
+    "e2e:device": "node scripts/e2e-device.mjs"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
@@ -21,6 +22,7 @@
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "satori": "^0.33.5",
+    "server-only": "^0.0.1",
     "sharp": "^0.35.4"
   },
   "devDependencies": {
@@ -33,6 +35,7 @@
     "eslint-config-next": "15.5.26",
     "pg": "^8.23.0",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "ws": "^8.22.0"
   }
 }
