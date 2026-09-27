@@ -1,4 +1,4 @@
-# Paperframe: status (paused 2026-09-27)
+# Paperframe: status (updated 2026-09-27)
 
 Start here when resuming. Details: `docs/PLAN.md` (checklist), `docs/WORK_LOG.md` (history), `docs/qa/` (audits).
 
@@ -14,23 +14,11 @@ Start here when resuming. Details: `docs/PLAN.md` (checklist), `docs/WORK_LOG.md
 | Access | Invite-only (user decision D6): `ADMIN_EMAILS` + `npm run access -- add/list/remove <email>` | e2e (uninvited → signed out + deleted) |
 | QA | Two prd-qa audits; all P0/P1/P2 fixed or decided | `docs/qa/REMEDIATION-*.md` |
 
-## In progress ⏳ (Phase 4, Settings screen), not committed yet
-Written and typecheck-clean, but **not wired into a page**:
-- `web/src/lib/auth.ts`: `requireUser()` (signed in + invited) and `attempt()` for server actions
-- `web/src/lib/news-sources.ts`: the 5 RSS sources
-- `web/src/lib/settings-options.ts`: page / tone / caption-style option lists
-- `web/src/app/app/ui.module.css`: shared form and card styles
-- `web/src/app/app/settings/actions.ts`: `saveSettings` (validated), `findPlaces` (Open-Meteo city search), `invite`/`uninvite` (owner only), `deleteAccount`
-
-**Next step:** write `settings/page.tsx` (server: load settings + news prefs + invites) and `settings/settings-form.tsx` (client form: city picker, units, time zone, page order/enable, timing, quiet hours, captions, news sources, sticky Save), plus `settings/cards.tsx` (People + Account). These were drafted but not saved. Then browser-test and commit.
+## Phase 4 ✅ done 2026-09-27
+Settings, Photos, Portfolio and News screens are built and browser-tested (see PLAN Phase 4). They show real data where it exists; prices, stories and AI captions fill in with Phase 3.
 
 ## Pending ⬜
-**Phase 4, app screens** (the stubs exist at `/app/photos`, `/app/portfolio`, `/app/news`)
-- Settings: finish as above
-- Photos: multi-upload straight to Storage (`<uid>/<photoId>/original.*`), server thumbnail (sharp), grid, delete, reorder, pin, edit + lock caption
-- Portfolio: holdings add/edit/delete/hide, show quote/value when available, "not advice" note
-- News: list from `news_items` (filtered by sources) + summary modal, with an empty state until ingest exists
-- Run prd-qa, then fix
+**Phase 4 follow-up:** run the prd-qa audit and fix what it finds.
 
 **Phase 3, live data** (replaces the sample renders on claimed frames)
 - Weather + air quality (Open-Meteo) for the user's city, every 30 min

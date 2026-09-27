@@ -66,3 +66,8 @@
 ## 2026-09-27 — D6: invite-only
 - **Decision (user):** invite list. Migration 0004 `allowed_emails` (server-only) + `ADMIN_EMAILS` env; `isAllowed()` checked in the auth callback, the `/app` layout and the session device routes. `/auth/denied` signs out and deletes fresh uninvited accounts. `npm run access -- list|add|remove`.
 - **QA:** rls-check 58/58, e2e:device 29/29 (third, uninvited account shut out and deleted), "private" login message screenshot-checked. Only the real account remains.
+
+## 2026-09-27 — Phase 4: app screens
+- **Built:** Settings (incl. People + account deletion), Photos (direct upload, thumbnails, frame preview, instant reorder, pin, captions), Portfolio (holdings CRUD, totals), News (list + summary popup). Shared `requireUser()`/`attempt()`, form styles, CSP allows Supabase images.
+- **Bugs found in testing and fixed:** "Saving…" lingered after save (unneeded revalidate); blue range slider; slow reorder feedback (now instant, rolled back on error); the portfolio total excluded hidden holdings (showed $0.00); placeholders read as real values; ESLint scanned `.next-e2e`.
+- **QA:** Settings 24/24, Photos 21/21, Portfolio+News 20/20 (repeatable: `npm run e2e:ui`), tsc/eslint/build clean. Every test cleans up its temporary accounts and data.

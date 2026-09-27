@@ -13,7 +13,8 @@
     "db:migrate": "node scripts/db/migrate.mjs",
     "db:rls-check": "node scripts/db/rls-check.mjs",
     "e2e:device": "node scripts/e2e-device.mjs",
-    "access": "node scripts/access.mjs"
+    "access": "node scripts/access.mjs",
+    "e2e:ui": "node scripts/e2e-ui/photos.mjs && node scripts/e2e-ui/portnews.mjs"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
@@ -35,6 +36,7 @@
     "eslint": "^9",
     "eslint-config-next": "15.5.26",
     "pg": "^8.23.0",
+    "playwright-core": "^1.63.0",
     "tsx": "^4.23.15",
     "typescript": "^5",
     "ws": "^8.22.0"

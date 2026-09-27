@@ -1,0 +1,26 @@
+.summary { display: flex; align-items: baseline; gap: 8px 20px; flex-wrap: wrap; }
+.total { font-size: clamp(36px, 6vw, 56px); line-height: 1; letter-spacing: -0.01em; }
+
+.tableWrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 16px; }
+.table th, .table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.table thead th { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 500; }
+.table tbody th { font-weight: 400; }
+.num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ticker { font-weight: 600; }
+.actions { white-space: nowrap; text-align: right !important; }
+.actions button + button { margin-left: 6px; }
+.hidden { opacity: 0.55; }
+
+.form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px 16px; align-items: end; }
+
+/* Phone: the table becomes stacked cards. */
+@media (max-width: 700px) {
+  .table thead { display: none; }
+  .table, .table tbody, .table tr, .table th, .table td { display: block; width: 100%; }
+  .table tr { border-bottom: 1px solid var(--rule); padding: 8px 0; }
+  .table th, .table td { border: 0; padding: 2px 0; }
+  .num { text-align: left !important; }
+  .actions { text-align: left !important; padding-top: 8px !important; }
+  .table td[data-label]::before { content: attr(data-label) ": "; color: var(--ink-3); font-size: 14px; }
+}

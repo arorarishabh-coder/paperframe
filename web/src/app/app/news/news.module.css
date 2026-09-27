@@ -1,0 +1,24 @@
+.list { list-style: none; display: grid; border-top: 1px solid var(--rule); }
+.list li { border-bottom: 1px solid var(--rule); }
+.item {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 16px 0;
+  text-align: left;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.item:hover .title { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.meta { font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+.title { font-size: 22px; line-height: 1.25; }
+.extract { color: var(--ink-2); font-size: 16px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.dialog { border: 2px solid var(--ink); border-radius: 14px; background: var(--paper); color: var(--ink); padding: 0; width: min(92vw, 720px); margin: auto; }
+.dialog::backdrop { background: rgba(17, 17, 17, 0.35); }
+.story { display: grid; gap: 14px; padding: clamp(20px, 4vw, 40px); }
+.storyTitle { font-size: clamp(26px, 4vw, 34px); font-weight: 400; line-height: 1.15; }
+.summary { font-size: 18px; line-height: 1.55; font-style: italic; max-width: 62ch; }

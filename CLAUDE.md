@@ -24,4 +24,5 @@ E-ink frame (Pi + Waveshare 7.5" 800×480 B/W) + Next.js PWA. Spec: `docs/PRD.md
 - Playwright screenshot of each PWA screen (mobile + desktop).
 - `cd device && python -m pytest -q`.
 - After any schema change: `cd web && npm run db:migrate && npm run db:rls-check` (live security test, always rolled back).
+- After app screen changes: run a server on :3002 (`NEXT_DIST_DIR=.next-e2e`), then `E2E_BASE=http://127.0.0.1:3002 npm run e2e:ui` (see headers in `web/scripts/e2e-ui/`).
 - After device API changes: run a server, then `E2E_BASE=http://127.0.0.1:<port> npm run e2e:device` (real agent ↔ real API; cleans up after itself).

@@ -66,9 +66,14 @@ Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
 - [ ] AI: weather brief, captions, news summary (cached)
 - [ ] Render dirty pages
 
-## Phase 4 — PWA screens
-- [ ] Home (status, push now, 4-page swipe preview)
-- [ ] Settings, Photos, Portfolio, News (+ summary modal), Device claim, Account delete
+## Phase 4 — PWA screens ✅ 2026-09-27
+- [x] Home: frame status + claim + swipe preview (Phase 1b)
+- [x] Settings: city search (Open-Meteo geocoding), units, time zone, page order/enable, auto-advance + dwell, photo interval, quiet hours, caption style/tone, news sources, People (invite list, owner only), sign out, delete account (wipes storage + rows, releases frame)
+- [x] Photos: direct-to-Storage multi-upload (20 MB, format check, unreadable HEIC rejected with guidance), server thumbnails, instant reorder, pin (→ frame), caption edit + lock, delete, owner-only frame preview
+- [x] Portfolio: holdings add/edit/hide/delete, totals + daily change once quoted, "not advice" note
+- [x] News: stories from enabled sources, summary popup (cached AI summary or extract), empty states
+- [x] `npm run e2e:ui` (Photos 21, Portfolio+News 20) + Settings suite (24, needs a test admin)
+- [ ] AI caption "regenerate" and live quotes/news arrive with Phase 3
 
 ## Phase 5 — Device agent (Pi) ✅ 2026-09-26 (code + tests; not yet run on real hardware)
 - [x] register → sync → display → ack loop (systemd unit, `install.sh`)
