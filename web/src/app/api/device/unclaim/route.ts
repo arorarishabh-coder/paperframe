@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isAllowed, NOT_INVITED } from "@/lib/access";
 import { CLAIM_TTL_MS, newClaimCode } from "@/lib/device/tokens";
 
 export const runtime = "nodejs";
@@ -11,6 +12,7 @@ export async function POST(req: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Sign in first." }, { status: 401 });
+  if (!(await isAllowed(user.email))) return Response.json({ error: NOT_INVITED }, { status: 403 });
   const body = await req.json().catch(() => null);
   const id = typeof body?.id === "string" ? body.id : "";
 

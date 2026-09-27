@@ -62,3 +62,7 @@
 - **Input:** `docs/qa/QA-2026-09-27-0133.md` (no P0/P1, 6 P2, 11 P3; the prior remediation holds).
 - **Action:** migration 0003 (photo ownership constraints, composite FKs, TRUNCATE revoked, bucket limits); rls-check grew to 55 cases; security headers; cached previews; host-header trust limited to Vercel; stricter `safeNext`; versioned service worker; deep link when signed in; official Google mark. See `docs/qa/REMEDIATION-2026-09-27b.md`.
 - **Open:** D6 (open sign-up vs invite-only) is the user's call.
+
+## 2026-09-27 — D6: invite-only
+- **Decision (user):** invite list. Migration 0004 `allowed_emails` (server-only) + `ADMIN_EMAILS` env; `isAllowed()` checked in the auth callback, the `/app` layout and the session device routes. `/auth/denied` signs out and deletes fresh uninvited accounts. `npm run access -- list|add|remove`.
+- **QA:** rls-check 58/58, e2e:device 29/29 (third, uninvited account shut out and deleted), "private" login message screenshot-checked. Only the real account remains.

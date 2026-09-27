@@ -26,8 +26,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ---------- test accounts with real session cookies (exactly what the browser would send)
 const stamp = Date.now().toString(36);
 const users = [];
-async function testUser(tag) {
+const invited = [];
+async function testUser(tag, invite = true) {
   const email = `e2e-${tag}-${stamp}@paperframe.invalid`, password = `Pf-${stamp}-${Math.random().toString(36).slice(2)}!`;
+  if (invite) { await admin.from("allowed_emails").insert({ email, note: "e2e (temporary)" }); invited.push(email); }
   const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   if (error) throw error;
   users.push(data.user.id);
@@ -43,7 +45,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pf-e2e-"));
 let agent;
 let deviceId = null; // the one frame this test creates; cleanup deletes only it
 try {
-  const u1 = await testUser("owner"), u2 = await testUser("other");
+  const u1 = await testUser("owner"), u2 = await testUser("other"), stranger = await testUser("stranger", false);
 
   // ---------- 1. the real agent boots and registers
   agent = spawn("python", ["-m", "paperframe"], {
@@ -105,6 +107,15 @@ try {
   const logRes = await fetch(`${BASE}/api/device/log?id=${st.device_id}`, { headers: { Cookie: u1.cookie } });
   check("owner downloads the frame's log", logRes.status === 200 && (await logRes.text()).includes("paperframe"));
 
+  // ---------- 5b. invite list: an uninvited account is shut out everywhere
+  const sApp = await fetch(`${BASE}/app`, { headers: { Cookie: stranger.cookie }, redirect: "manual" });
+  check("uninvited account is turned away from the app", sApp.status === 307 && (sApp.headers.get("location") ?? "").includes("/auth/denied"));
+  const sDenied = await fetch(`${BASE}/auth/denied`, { headers: { Cookie: stranger.cookie }, redirect: "manual" });
+  check("…signed out with the 'private' message", (sDenied.headers.get("location") ?? "").includes("/login?error=private"));
+  const { data: gone } = await admin.auth.admin.getUserById(stranger.id);
+  check("…and the stray auto-created account is deleted", !gone?.user);
+  check("uninvited account can't claim frames", (await post("/api/device/claim", { code: "123456" }, stranger.cookie)).status !== 200);
+
   // ---------- 6. disconnect → device shows a fresh code
   check("owner disconnects the frame", (await post("/api/device/unclaim", { id: st.device_id }, u1.cookie)).status === 200);
   const after = await (await fetch(`${BASE}/api/device/sync`, { headers: devHeaders })).json();
@@ -130,7 +141,8 @@ try {
     if (files?.length) await admin.storage.from("renders").remove(files.map((f) => f.image_path));
   }
   if (deviceId) await admin.from("devices").delete().eq("id", deviceId);
-  for (const id of users) await admin.auth.admin.deleteUser(id);
+  for (const id of users) await admin.auth.admin.deleteUser(id).catch(() => {});
+  if (invited.length) await admin.from("allowed_emails").delete().in("email", invited);
   await admin.from("rate_events").delete().or(`key.like.register:%,${users.map((u) => `key.eq.claim:${u}`).join(",")}`);
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(`\n${pass} passed, ${fail} failed · cleaned up ${users.length} test accounts and their frames`);

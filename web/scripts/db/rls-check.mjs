@@ -90,6 +90,9 @@ await check("user cannot read _migrations", A, "select * from _migrations", "err
 await check("anon cannot read rate_events", "anon", "select * from rate_events", "error:42501");
 await check("user cannot TRUNCATE (bypasses RLS)", A, "truncate settings", "error:42501");
 await check("anon cannot TRUNCATE", "anon", "truncate photos", "error:42501");
+await check("user cannot read the invite list", A, "select * from allowed_emails", "error:42501");
+await check("user cannot add themselves to the invite list", A, "insert into allowed_emails (email) values ('me@x.com')", "error:42501");
+await check("anon cannot read the invite list", "anon", "select * from allowed_emails", "error:42501");
 console.log("-- anonymous visitor");
 await check("anon cannot read settings", "anon", "select * from settings", denied);
 await check("anon cannot read devices", "anon", "select id from devices", denied);

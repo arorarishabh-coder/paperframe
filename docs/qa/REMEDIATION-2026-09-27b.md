@@ -7,7 +7,7 @@
 | QA-27 | P2 | Fixed | Sample previews are rendered once per process and served `public, max-age=3600` with ETag/304; warm requests ~10 ms (was ~400–600 ms each). |
 | QA-28 | P2 | Fixed | `0003_harden_ownership.sql`: photo paths must be inside the owner's folder (check constraints); composite `(user_id, photo_id)` FKs for the pin and caption history. Tests: repointing a path → 23514, pinning or referencing another user's photo → 23503. |
 | QA-29 | P2 | Fixed | `db:rls-check` grew from 33 to **55** cases: photos, holdings, news prefs, cross-user reads of every table, internal tables, TRUNCATE, storage delete/rename, renders bucket, bucket limits. |
-| QA-30 | P2 | **User decision (D6)** | — |
+| QA-30 | P2 | Fixed (user chose invite list) | `0004_invite_list.sql` + `ADMIN_EMAILS`; enforced in the auth callback, the `/app` layout and the claim/unclaim/log routes; `/auth/denied` signs out and deletes brand-new uninvited accounts. Tests: rls-check 58/58 (the list is invisible to users/anon), e2e 29/29 (an uninvited account is turned away, signed out, deleted, and can't claim). |
 | P3 TRUNCATE | | Fixed | Revoked from anon/authenticated (+ default privileges); tested. |
 | P3 X-Forwarded-Host | | Fixed | Trusted only when `VERCEL` is set; a spoofed header locally is ignored (verified). |
 | P3 photo bucket limits | | Fixed | 20 MB, JPEG/PNG/WebP/HEIC/HEIF (PRD §6); tested. |

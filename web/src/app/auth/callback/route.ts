@@ -2,8 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { safeNext } from "@/lib/safe-next";
 import { requestOrigin } from "@/lib/origin";
+import { isAllowed } from "@/lib/access";
 
-/** Google → Supabase → here with ?code=…; swap it for a session cookie. */
+/** Google → Supabase → here with ?code=…; swap it for a session cookie, then enforce the invite list. */
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
   const origin = requestOrigin(request);
@@ -15,8 +16,11 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get("code");
   if (code) {
     const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(`${origin}${next}`);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    if (!error) {
+      if (!(await isAllowed(data.user?.email))) return NextResponse.redirect(`${origin}/auth/denied`);
+      return NextResponse.redirect(`${origin}${next}`);
+    }
   }
   return NextResponse.redirect(`${origin}/login?error=callback`);
 }

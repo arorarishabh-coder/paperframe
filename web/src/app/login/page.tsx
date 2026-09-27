@@ -8,6 +8,7 @@ export const metadata = { title: "Sign in · Paperframe" };
 const ERRORS: Record<string, string> = {
   callback: "Sign-in didn't finish. Try again.",
   denied: "Google sign-in was cancelled.",
+  private: "This Paperframe is private. Ask its owner to add your Google account.",
 };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
@@ -27,7 +28,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </p>
         ) : null}
         <GoogleButton next={safeNext(next)} />
-        <p className={styles.fine}>One household account. Your data stays private to you.</p>
+        <p className={styles.fine}>Private: invited accounts only. Your data stays yours.</p>
       </section>
     </main>
   );

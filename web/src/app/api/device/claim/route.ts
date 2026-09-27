@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isAllowed, NOT_INVITED } from "@/lib/access";
 import { allow } from "@/lib/device/rate-limit";
 import { ensureSettings } from "@/lib/settings";
 
@@ -12,6 +13,7 @@ export async function POST(req: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Sign in first." }, { status: 401 });
+  if (!(await isAllowed(user.email))) return Response.json({ error: NOT_INVITED }, { status: 403 });
 
   // 5 tries per 15 minutes per account: guessing a live 6-digit code becomes impractical.
   if (!(await allow(`claim:${user.id}`, 5, 15 * 60))) {

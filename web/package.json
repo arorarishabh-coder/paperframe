@@ -12,7 +12,8 @@
     "icons": "tsx --tsconfig tsconfig.scripts.json scripts/make-icons.tsx",
     "db:migrate": "node scripts/db/migrate.mjs",
     "db:rls-check": "node scripts/db/rls-check.mjs",
-    "e2e:device": "node scripts/e2e-device.mjs"
+    "e2e:device": "node scripts/e2e-device.mjs",
+    "access": "node scripts/access.mjs"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",

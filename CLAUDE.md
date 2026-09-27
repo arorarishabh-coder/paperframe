@@ -9,6 +9,7 @@ E-ink frame (Pi + Waveshare 7.5" 800×480 B/W) + Next.js PWA. Spec: `docs/PRD.md
 - `supabase/migrations/` — schema + RLS. Contracts in `docs/CONTRACTS.md`.
 
 ## Guardrails
+- Invite-only: every signed-in surface (pages via `/app` layout, session APIs) must check `isAllowed()` from `web/src/lib/access.ts`.
 - Secrets only in env vars (`.env.local`, Vercel env). Never commit keys; `.env*` is gitignored.
 - AI calls server-side only (Anthropic, `claude-haiku-4-5-20251001`). Cache every AI output (weather brief 6h, news summary by URL, captions persisted).
 - Every user table has RLS `user_id = auth.uid()`. Device endpoints auth via hashed device token, never the user session.

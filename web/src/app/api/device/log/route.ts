@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isAllowed, NOT_INVITED } from "@/lib/access";
 
 export const runtime = "nodejs";
 
@@ -10,6 +11,7 @@ export async function GET(req: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return new Response("Sign in first.", { status: 401 });
+  if (!(await isAllowed(user.email))) return new Response(NOT_INVITED, { status: 403 });
   const id = new URL(req.url).searchParams.get("id") ?? "";
 
   const { data } = await createAdminClient()
