@@ -26,12 +26,14 @@ Phase 3 and 4 QA audits are done and fixed (`docs/qa/REMEDIATION-2026-09-27d.md`
 **User (Supabase dashboard, QA-42):** turn off the Email provider; enable Auth Hooks → "Before User Created" → `public.hook_before_user_created`.
 
 **Ship**
-- Deploy to Vercel (copy env vars; add the Vercel URL to Supabase redirect URLs + Google origins)
+- [x] Deployed to Vercel 2026-09-27: **https://paperframe-ten.vercel.app** (project `paperframe`, region pdx1 next to Supabase us-west-2). 8 runtime env vars set (SUPABASE_DB_URL deliberately not, migrations run locally). Verified on production: e2e:live 20/20, e2e:device 32/32, renders inspected.
+- [ ] User: add the Vercel URL to Supabase (Site URL + Redirect URLs) and to Google OAuth "Authorized JavaScript origins"; see `docs/HARDWARE-AND-SETUP.md` §2
 - Push the repo to GitHub, add repo secrets PAPERFRAME_URL + CRON_SECRET: `.github/workflows/jobs-tick.yml` then ticks every 5 min
 - Real Pi + Waveshare 7.5" test (driver partial refresh, buttons, lgpio); then pin `WAVESHARE_REF`
 - PRD §13 success check
 
 ## Environment notes
+- Deploy: `cd web && vercel deploy --prod` (on PowerShell use `vercel.cmd`). `vercel.json` must keep `"framework": "nextjs"` (a CLI-created project otherwise serves static 404s), and `next.config.ts` RENDER_FILES must list any file the renderer opens at runtime (fonts, satori's yoga.wasm, harfbuzzjs/*.wasm); a missing one shows up only on Vercel, as "render failed … ENOENT" in `vercel logs`.
 - Keys live in `web/.env.local` (gitignored): Supabase ×3, `SUPABASE_DB_URL` (URL-encoded; pooler aws-0-us-west-2), Anthropic, Finnhub, `NEXT_PUBLIC_SITE_URL`, `CRON_SECRET`, `ADMIN_EMAILS`.
 - Google OAuth: a dedicated "Claude" client (not the Grok one). Supabase redirect allowlist: `http://localhost:3000/**`.
 - Node 20 locally: plain Node scripts using supabase-js need the `ws` transport (Next.js supplies its own).

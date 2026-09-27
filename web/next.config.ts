@@ -19,15 +19,25 @@ const csp = [
   "object-src 'none'",
 ].join("; ");
 
+// Files the renderer opens at runtime, which the bundler can't see: our fonts and preview fixtures, plus
+// the WebAssembly that satori loads from disk (harfbuzz for text shaping, yoga for layout).
+const RENDER_FILES = [
+  "./assets/fonts/**",
+  "./fixtures/**",
+  "./node_modules/harfbuzzjs/*.wasm",
+  "./node_modules/satori/yoga.wasm",
+];
+
 const nextConfig: NextConfig = {
   // A second build folder lets an end-to-end test server run beside the main one.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
   // Changes every build, so the service worker (registered as /sw.js?v=…) refreshes its cache.
   env: { NEXT_PUBLIC_BUILD_ID: Date.now().toString(36) },
-  // The renderer reads fonts (and, for previews, fixtures) from disk at runtime.
   outputFileTracingIncludes: {
-    "/api/**": ["./assets/fonts/**", "./fixtures/**"],
+    "/api/**": RENDER_FILES,
+    // App pages and their server actions render too (Home's first preview, queued renders after edits).
+    "/app/**": RENDER_FILES,
   },
   serverExternalPackages: ["satori", "@resvg/resvg-js", "sharp"],
   async headers() {

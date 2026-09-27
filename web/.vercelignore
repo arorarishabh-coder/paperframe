@@ -1,0 +1,7 @@
+# Never upload secrets or local build output.
+.env*
+node_modules
+.next
+.next-*
+out
+tsconfig.tsbuildinfo
