@@ -36,6 +36,8 @@ const { data: cu } = await admin.auth.admin.createUser({ email, password, email_
 const uid = cu.user.id;
 let deviceId;
 let deviceToken;
+let friendId;
+let friendDevice;
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe" });
 try {
   const jar = new Map();
@@ -120,10 +122,18 @@ try {
   await p.getByRole("button", { name: "Invite" }).click();
   await p.getByText(FRIEND).waitFor();
   check("invite added (DB)", !!(await admin.from("allowed_emails").select("email").eq("email", FRIEND).maybeSingle()).data);
+  // The friend signs up and connects a frame; removing their invite must release it (D10).
+  const { data: fu } = await admin.auth.admin.createUser({ email: FRIEND, password: `Pf-${Math.random()}-X!`, email_confirm: true });
+  friendId = fu.user.id;
+  const freg = await (await fetch(BASE + "/api/device/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hw_id: `friend-frame-${Date.now()}`, agent_version: "0.1.0" }) })).json();
+  friendDevice = freg.device_id;
+  await admin.from("devices").update({ user_id: friendId, claimed_at: new Date().toISOString(), claim_code: null, claim_expires_at: null }).eq("id", friendDevice);
   p.once("dialog", (d) => d.accept());
   await p.locator("[class*=listRow]", { hasText: FRIEND }).getByRole("button", { name: "Remove" }).click();
   await p.getByText(FRIEND).waitFor({ state: "detached" });
   check("invite removed (DB)", !(await admin.from("allowed_emails").select("email").eq("email", FRIEND).maybeSingle()).data);
+  const { data: fdev } = await admin.from("devices").select("user_id, claim_code").eq("id", friendDevice).single();
+  check("removing the invite released their frame with a new code (D10)", fdev.user_id === null && /^\d{6}$/.test(fdev.claim_code ?? ""));
 
   // Mobile layout.
   const mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
@@ -152,6 +162,8 @@ try {
 } finally {
   await browser.close();
   if (deviceId) await admin.from("devices").delete().eq("id", deviceId);
+  if (friendDevice) await admin.from("devices").delete().eq("id", friendDevice);
+  if (friendId) await admin.auth.admin.deleteUser(friendId).catch(() => {});
   await admin.from("allowed_emails").delete().in("email", [FRIEND, email]); // the test admin is auto-added as an owner
   await admin.auth.admin.deleteUser(uid).catch(() => {});
   for (const page of ["home", "weather", "photos", "portfolio", "news"]) {

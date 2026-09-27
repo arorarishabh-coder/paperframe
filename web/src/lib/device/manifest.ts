@@ -9,7 +9,7 @@ const PAGE_TYPES: PageType[] = ["home", "weather", "photos", "portfolio", "news"
 const hhmm = (t: string | null) => (t ? t.slice(0, 5) : null);
 
 /** Build the claimed-device sync body (docs/CONTRACTS.md) from the owner's settings. */
-export async function buildManifest(settings: Settings) {
+export async function buildManifest(settings: Settings, pushId: string | null = null) {
   const pages = settings.page_order.filter(
     (p): p is PageType => PAGE_TYPES.includes(p as PageType) && settings.pages_enabled.includes(p),
   );
@@ -25,7 +25,8 @@ export async function buildManifest(settings: Settings) {
       manual_hold_sec: 300,
       quiet_hours: quiet,
       full_refresh_every: 8,
-      poll_sec: 300,
+      poll_sec: 60, // unchanged check-ins are a tiny 304; keeps "Push now" and edits under a minute
+      push_id: pushId,
       pinned: settings.pinned_photo_id ? { page: "photos", item_id: settings.pinned_photo_id } : null,
     },
     pages: pages.map((type) => ({

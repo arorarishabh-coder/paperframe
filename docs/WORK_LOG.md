@@ -77,3 +77,8 @@
 - **Action:** invite gate moved into the database (0005), unique claim codes (0006), action hardening (types, UserError), a11y, error page, and per-page invite gating (a concurrency bug found by e2e). See `REMEDIATION-2026-09-27c.md`.
 - **QA:** 162/162 checks across rls/device/ui/settings.
 - **Open (user):** disable the Email provider and enable the sign-up hook in Supabase; decisions D8 (Push now), D10 (removing an invite releases frames?).
+
+## 2026-09-27 — D8 Push now + D10
+- **Decisions (user):** build Push now; removing an invite disconnects that person's frames.
+- **Built:** migration 0007, `/api/device/push`, `push_id` + 60 s polling in the manifest, device full redraw once per push (quiet hours included), Push now button + battery on Home, uninvite releases frames.
+- **QA:** pytest 37/37, rls 68/68, e2e:device 33/33, e2e:ui 41/41, settings 25/25, browser screenshot. Cleanup verified.

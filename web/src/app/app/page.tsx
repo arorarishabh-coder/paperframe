@@ -12,7 +12,7 @@ export default async function Home() {
   // RLS returns only this user's frames, and only the safe columns.
   const { data: frames } = await supabase
     .from("devices")
-    .select("id, name, last_sync_at, current_page, agent_version")
+    .select("id, name, last_sync_at, current_page, agent_version, battery")
     .order("claimed_at", { ascending: false })
     .limit(1);
   const frame = (frames?.[0] as Frame | undefined) ?? null;

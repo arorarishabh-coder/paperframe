@@ -8,6 +8,7 @@ Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
 - Storage: **Supabase Storage** (private `photos` bucket, per-user RLS). This replaces Cloudflare R2 (decided 2026-09-26: one fewer account; 1 GB free is ~200+ phone photos). Revisit R2 if the library outgrows it.
 - Design: **`Files/Eink Frame v3.dc.html`** adapted to 800×480. Pages: **Home, Weather, Photo, Portfolio, Briefing** (Health screen dropped — needs iOS).
 - Accounts (user decisions 2026-09-27): **invite-only** (D6), enforced in the app AND the database (`is_invited()` in every policy, sign-up hook). `ADMIN_EMAILS` (env) are always allowed; others are added with `npm run access -- add <email>` (Settings UI in Phase 4). Uninvited Google sign-ins are signed out and their auto-created account deleted. Each account is fully isolated: own data, photos, settings, frame. Enforced by RLS + storage folder policies and proven live by `npm run db:rls-check`. This supersedes PRD §2 "single household user". Every new user gets default settings on first sign-in.
+- Push now (D8, user decision 2026-09-27): built. Claimed frames poll every 60 s; `push_id` triggers a full redraw. Removing an invite releases that person's frames (D10).
 - AI: **Claude** (`claude-haiku-4-5-20251001`) server-side only.
 - Keys in `web/.env.local`: Supabase (URL, anon, service role), Anthropic, Finnhub, `NEXT_PUBLIC_SITE_URL`, `CRON_SECRET`. **Still needed:** a Google OAuth client, entered in the Supabase dashboard (not the env file).
 

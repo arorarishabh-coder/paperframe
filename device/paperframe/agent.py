@@ -177,6 +177,17 @@ class Agent:
         self._apply(manifest)
         keep = {str(i["etag"]) for p in manifest.get("pages", []) for i in p.get("items", []) if i.get("etag")}
         self.cache.prune(keep)
+
+        # "Push now" from the app: a new push id means redraw right away with a clean full refresh,
+        # even in quiet hours (someone just asked for it). Each push id acts once.
+        push_id = (manifest.get("config") or {}).get("push_id")
+        if push_id and push_id != self.state.extra.get("push_id"):
+            self.state.extra["push_id"] = push_id
+            self._save()
+            log.info("push received; redrawing")
+            self.render(reason="push", force_full=True)
+            return
+
         # Quiet hours defer sync redraws, unless the glass isn't showing a page yet (first boot, just claimed).
         showing_page = bool(self.on_glass and self.on_glass[0][0] == "page")
         if not (self.quiet() and showing_page):

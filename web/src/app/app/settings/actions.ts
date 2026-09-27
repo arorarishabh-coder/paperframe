@@ -145,7 +145,24 @@ export async function uninvite(email: string) {
   return attempt(async () => {
     await requireAdmin();
     if (typeof email !== "string") throw new UserError("Invalid request.");
-    await createAdminClient().from("allowed_emails").delete().eq("email", email.toLowerCase());
+    const admin = createAdminClient();
+    const e = email.toLowerCase();
+    await admin.from("allowed_emails").delete().eq("email", e);
+    // D10: their frames stop showing their pages and offer a new code.
+    for (let page = 1; ; page++) {
+      const { data } = await admin.auth.admin.listUsers({ page, perPage: 200 });
+      const match = data?.users.find((u) => u.email?.toLowerCase() === e);
+      if (match) {
+        const { data: frames } = await admin.from("devices").select("id").eq("user_id", match.id);
+        for (const f of frames ?? []) {
+          await withFreshClaimCode((code, expiresAt) =>
+            admin.from("devices").update({ user_id: null, claimed_at: null, claim_code: code, claim_expires_at: expiresAt }).eq("id", f.id),
+          );
+        }
+        break;
+      }
+      if (!data || data.users.length < 200) break;
+    }
     revalidatePath("/app/settings");
   });
 }

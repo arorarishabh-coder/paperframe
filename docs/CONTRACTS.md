@@ -12,7 +12,7 @@
 The token is returned once, and the server stores only its sha256 hash. Registering an `hw_id` that already exists issues a new token, invalidates the old one, **and unclaims the device**: `user_id = null`, a fresh `claim_code`, `claimed: false`. The owner must claim it again. So knowing a Pi's serial number never grants access to anyone's data.
 - Claim codes are 6 random digits and expire after 15 minutes (`claim_expires_at`). `POST /api/device/claim` locks a code after 5 wrong attempts.
 - `/register` and `/claim` are rate-limited per IP (e.g. 5 per minute).
-- Endpoints as built: `/api/device/{register,sync,ack}`, images at `/api/device/image/<page>/<item_id>` (bearer token, owner-only). App-side (user session): `POST /api/device/claim {code}`, `POST /api/device/unclaim {id}`, `GET /api/device/log?id=`.
+- Endpoints as built: `/api/device/{register,sync,ack}`, images at `/api/device/image/<page>/<item_id>` (bearer token, owner-only). App-side (user session): `POST /api/device/claim {code}`, `POST /api/device/unclaim {id}`, `POST /api/device/push {id}`, `GET /api/device/log?id=`.
 - Status codes: register returns `200`. Item `etag` = lowercase hex sha1 of the PNG. An `image_url` on our own origin requires the bearer token.
 
 `GET /api/device/sync` — send `If-None-Match` with the last response's `ETag` header; the reply is `304` if nothing changed. A `401` means the token was revoked, so the device registers again.
@@ -33,7 +33,8 @@ Claimed:
     "manual_hold_sec": 300,
     "quiet_hours": { "start": "23:00", "end": "07:00" },
     "full_refresh_every": 8,
-    "poll_sec": 300,
+    "poll_sec": 60,
+    "push_id": "2026-09-27T10:31:00Z",
     "pinned": { "page": "photos", "item_id": "photo-uuid" }
   },
   "pages": [
@@ -64,6 +65,7 @@ Claimed:
 - `image_url` may be relative to the server URL. The device sends its token only to the server's own origin, never to presigned storage URLs (Supabase Storage signed URLs).
 - `overlays` (optional): regions the device redraws locally. `clock` = erase `box` [x, y, w, h] to paper, then draw the local time (`h:mm`, 12-hour) plus AM/PM in Source Serif 4. With `align: "left"` the text starts at `x`; with `"center"` it is centred in the box. The time's baseline is at `baseline`, and AM/PM sits on `ampm_baseline` (defaults to `baseline`). Ticks each minute via partial refresh.
 - Overlay geometry for each page lives in `web/src/render/overlays.json` (the single source, also read by the mock server).
+- `push_id` (nullable): changes when the owner taps **Push now**; on a new value the device re-syncs and redraws the current page with a full refresh, even in quiet hours. Each id acts once (the device remembers the last one).
 - `quiet_hours` (the window may wrap midnight): pages don't change and sync redraws are deferred. The clock keeps ticking with partial refreshes only; any full (flashing) refresh that comes due waits for the first refresh after quiet hours, or a button press. Buttons still work.
 
 `POST /api/device/ack` — `{ "page": "weather", "item_id": "w", "etag": "…", "battery": null, "agent_version": "0.1.0", "log_tail": "…" }` → `204`

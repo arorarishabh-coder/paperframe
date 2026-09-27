@@ -11,6 +11,7 @@ export type Frame = {
   last_sync_at: string | null;
   current_page: string | null;
   agent_version: string | null;
+  battery: number | null;
 };
 
 const PAGE_NAMES: Record<string, string> = { home: "Home", weather: "Weather", photos: "Photo", portfolio: "Portfolio", news: "Briefing" };
@@ -83,7 +84,20 @@ function Connected({ frame }: { frame: Frame }) {
   const [name, setName] = useState(frame.name);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const online = frame.last_sync_at && Date.now() - new Date(frame.last_sync_at).getTime() < 15 * 60 * 1000;
+  const online = frame.last_sync_at && Date.now() - new Date(frame.last_sync_at).getTime() < 5 * 60 * 1000;
+  const [pushState, setPushState] = useState<"idle" | "sending" | "sent">("idle");
+
+  async function pushNow() {
+    setPushState("sending");
+    setError(null);
+    const res = await fetch("/api/device/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: frame.id }) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setPushState("idle");
+      return setError(body.error ?? "Couldn't reach the frame. Try again.");
+    }
+    setPushState("sent");
+  }
 
   async function disconnect() {
     if (!confirm(`Disconnect “${frame.name}” from your account? It will show a new code to connect again.`)) return;
@@ -125,12 +139,23 @@ function Connected({ frame }: { frame: Frame }) {
       <p className={styles.deviceHelp}>
         {online ? "Online" : "Offline"} · last check-in {ago(frame.last_sync_at)}
         {frame.current_page ? ` · showing ${PAGE_NAMES[frame.current_page] ?? frame.current_page}` : ""}
+        {typeof frame.battery === "number" ? ` · battery ${Math.round(frame.battery)}%` : ""}
       </p>
       {error ? (
         <p className={styles.error} role="alert">
           {error}
         </p>
       ) : null}
+      <div className={styles.actions}>
+        <button type="button" className={styles.primary} onClick={pushNow} disabled={pushState === "sending"}>
+          {pushState === "sending" ? "Sending…" : "Push now"}
+        </button>
+        {pushState === "sent" ? (
+          <span className={styles.deviceHelp} role="status">
+            Sent. Your frame redraws within a minute.
+          </span>
+        ) : null}
+      </div>
       <div className={styles.actions}>
         <a className={styles.link} href={`/api/device/log?id=${frame.id}`}>
           Download log

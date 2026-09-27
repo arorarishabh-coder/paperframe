@@ -190,3 +190,32 @@ def test_clock_overlay_matches_server_rendering(pages_dir):
 
         later = apply_overlays(base, [ov], datetime(2026, 9, 22, 12, 5, tzinfo=timezone.utc))
         assert ImageChops.difference(later.crop(region).convert("L"), a.convert("L")).getbbox() is not None
+
+
+def test_push_now_forces_a_full_redraw_once(server, make_agent, clock):
+    state, agent, display = boot_claimed(server, make_agent)
+    frames = len(display.frames)
+    state.push_id = "2026-09-27T10:31:00Z"
+    agent.next_sync_at = 0
+    agent.step()
+    assert len(display.frames) == frames + 1 and display.frames[-1][1] is False  # full refresh
+    assert agent.state.extra["push_id"] == state.push_id
+    agent.next_sync_at = 0
+    agent.step()  # same push id again: nothing extra
+    assert len(display.frames) == frames + 1
+
+
+def test_push_now_works_during_quiet_hours(server, make_agent, clock):
+    state, url = server
+    state.quiet = {"start": "10:00", "end": "13:00"}
+    agent, display = make_agent(url)
+    agent.boot()
+    agent.step()
+    state.claimed = True
+    agent.next_sync_at = 0
+    agent.step()
+    frames = len(display.frames)
+    state.push_id = "push-1"
+    agent.next_sync_at = 0
+    agent.step()
+    assert len(display.frames) == frames + 1 and display.frames[-1][1] is False

@@ -4,7 +4,7 @@
 |---|---|---|---|
 | QA-42 | P1 | **Fixed in DB; 2 dashboard steps for the user** | `0005`: `is_invited()` (security definer) now required by every owner, shared-read and storage policy; `hook_before_user_created` rejects uninvited sign-ups (enable in dashboard). Owners are auto-kept in `allowed_emails`. rls-check 68/68 incl. an uninvited user who can't write, read shared data or upload, plus hook allow/deny/not-callable. **User:** disable the Email provider; enable the hook. |
 | QA-43 | P2 | Fixed | `renameFrame` uses `requireUser()` + `attempt()` + arg type checks. |
-| QA-44 | P2 | **User decision (D8)** | — |
+| QA-44 | P2 | Fixed (user chose "build it") | `0007` `push_requested_at`; `POST /api/device/push` (owner-only, rate-limited); manifest `push_id` + `poll_sec: 60`; device full-redraws once per new push id, even in quiet hours; Home shows Push now + battery. Tests: pytest 37/37 (2 push cases), e2e:device 33/33 (push reaches sync; another account can't push), browser check. D10: removing an invite releases that person's frames (settings e2e 25/25). |
 | QA-45 | P2 | Fixed | `0006`: unique index on live claim codes; `withFreshClaimCode()` retries on collision in register/sync/unclaim/account deletion. |
 | P3 dialog a11y | | Fixed | Photo preview is a native `<dialog>` (Esc, focus trap); per-photo buttons are named ("Move photo 2 earlier"). |
 | P3 arg types | | Fixed | Every server action checks argument types/UUIDs/`dir` before use. |

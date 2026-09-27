@@ -94,6 +94,7 @@ try {
   check("sync lists the 5 pages in the default order", manifest.pages?.map((p) => p.type).join(",") === "home,weather,photos,portfolio,news");
   check("home + photo items carry the clock overlay", manifest.pages.find((p) => p.type === "home").items[0].overlays[0]?.kind === "clock" && manifest.pages.find((p) => p.type === "photos").items[0].overlays[0]?.kind === "clock");
   check("photos rotate on the photo interval", manifest.pages.find((p) => p.type === "photos").item_interval_sec === 780);
+  check("claimed frames check in every 60 s", manifest.config.poll_sec === 60);
   const s2 = await fetch(`${BASE}/api/device/sync`, { headers: { ...devHeaders, "If-None-Match": s1.headers.get("etag") } });
   check("unchanged manifest answers 304", s2.status === 304);
   check("unknown token is rejected", (await fetch(`${BASE}/api/device/sync`, { headers: { Authorization: "Bearer not-a-real-token-xxxxxxxxxxxx" } })).status === 401);
@@ -104,6 +105,10 @@ try {
   check("another account can't see the frame", (seen ?? []).length === 0);
   check("another account can't download its log", (await fetch(`${BASE}/api/device/log?id=${st.device_id}`, { headers: { Cookie: u2.cookie } })).status === 404);
   check("another account can't disconnect it", (await post("/api/device/unclaim", { id: st.device_id }, u2.cookie)).status === 404);
+  check("another account can't push my frame", (await post("/api/device/push", { id: st.device_id }, u2.cookie)).status === 404);
+  check("owner pushes the frame", (await post("/api/device/push", { id: st.device_id }, u1.cookie)).status === 200);
+  const pushed = await (await fetch(`${BASE}/api/device/sync`, { headers: devHeaders })).json();
+  check("the push reaches the frame's next sync", typeof pushed.config.push_id === "string" && pushed.config.push_id !== manifest.config.push_id);
   const logRes = await fetch(`${BASE}/api/device/log?id=${st.device_id}`, { headers: { Cookie: u1.cookie } });
   check("owner downloads the frame's log", logRes.status === 200 && (await logRes.text()).includes("paperframe"));
 

@@ -35,6 +35,7 @@ class MockState:
     timezone: str = "America/Chicago"
     poll_sec: int = 300
     pinned: dict[str, str] | None = None
+    push_id: str | None = None
     acks: list[dict[str, Any]] = field(default_factory=list)
     registrations: int = 0
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -70,6 +71,7 @@ class MockState:
                 "full_refresh_every": 8,
                 "poll_sec": self.poll_sec,
                 "pinned": self.pinned,
+                "push_id": self.push_id,
             },
             "pages": pages,
         }
