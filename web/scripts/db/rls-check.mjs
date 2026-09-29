@@ -3,6 +3,8 @@
 // Usage: npm run db:rls-check   (exit code 1 on any failure)
 import { dbUrl } from "./env.mjs";
 import pg from "pg";
+import fs from "node:fs";
+import path from "node:path";
 const c = new pg.Client({ connectionString: dbUrl(), ssl: { rejectUnauthorized: false } });
 await c.connect();
 const A = "00000000-0000-4000-a000-00000000000a", B = "00000000-0000-4000-a000-00000000000b";
@@ -124,8 +126,35 @@ await check("A lists own photos", A, "select name from storage.objects where buc
 await check("B cannot delete A's stored photo", B, "delete from storage.objects where bucket_id='photos'", denied);
 await check("B cannot rename A's stored photo", B, "update storage.objects set name='x' where bucket_id='photos'", "ok:0");
 await check("users cannot read the server's renders bucket", A, "select name from storage.objects where bucket_id='renders'", "rows:0");
+// Scheduler (0010): app users can't fire the tick, read its secrets, see the job or make HTTP calls.
+await check("user cannot fire the job tick", A, "select private.call_tick()", "error:42501");
+await check("anon cannot fire the job tick", "anon", "select private.call_tick()", "error:42501");
+await check("user cannot read Vault secrets", A, "select name from vault.decrypted_secrets", "error:42501");
+await check("user cannot see the cron jobs", A, "select jobname from cron.job", "error:42501");
 await check("photos bucket limited to 20 MB images", "admin", "select 1 from storage.buckets where id='photos' and file_size_limit=20971520 and 'image/jpeg'=any(allowed_mime_types)", "rows:1");
 await c.query("rollback");
+// pg_net is owned by supabase_admin and executable by PUBLIC (Supabase's default, which `postgres`
+// can't revoke). App users can't reach it because the API only serves the public schema, so check there.
+{
+  const env = fs.readFileSync(path.join(process.cwd(), ".env.local"), "utf8");
+  const get = (k) => env.match(new RegExp(`^${k}=(.*)$`, "m"))?.[1]?.trim();
+  const r = await fetch(`${get("NEXT_PUBLIC_SUPABASE_URL")}/rest/v1/rpc/http_get`, {
+    method: "POST",
+    headers: { apikey: get("NEXT_PUBLIC_SUPABASE_ANON_KEY"), "Content-Profile": "net", "Content-Type": "application/json" },
+    body: JSON.stringify({ url: "https://example.invalid" }),
+  });
+  const body = await r.json().catch(() => ({}));
+  const ok = r.status === 406 && body.code === "PGRST106";
+  ok ? pass++ : fail++;
+  console.log(`${ok ? "PASS" : "FAIL"}  API does not expose pg_net (net schema)`.padEnd(66), `${r.status} ${body.code ?? ""}`);
+  for (const schema of ["private", "vault", "cron"]) {
+    const q = await fetch(`${get("NEXT_PUBLIC_SUPABASE_URL")}/rest/v1/rpc/call_tick`, { method: "POST", headers: { apikey: get("NEXT_PUBLIC_SUPABASE_ANON_KEY"), "Content-Profile": schema, "Content-Type": "application/json" }, body: "{}" });
+    const b = await q.json().catch(() => ({}));
+    const okq = q.status === 406 && b.code === "PGRST106";
+    okq ? pass++ : fail++;
+    console.log(`${okq ? "PASS" : "FAIL"}  API does not expose the ${schema} schema`.padEnd(66), `${q.status} ${b.code ?? ""}`);
+  }
+}
 const left = await c.query("select (select count(*) from auth.users where email like '%@test.invalid') u, (select count(*) from settings where user_id = any($1)) s, (select count(*) from devices where hw_id = 'hw-a') d", [[A, B, C]]);
 console.log(`\n${pass} passed, ${fail} failed | rolled back; leftovers: ${JSON.stringify(left.rows[0])}`);
 await c.end();

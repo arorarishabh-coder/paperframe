@@ -12,6 +12,7 @@
     "icons": "tsx --tsconfig tsconfig.scripts.json scripts/make-icons.tsx",
     "db:migrate": "node scripts/db/migrate.mjs",
     "db:rls-check": "node scripts/db/rls-check.mjs",
+    "db:scheduler": "node scripts/db/scheduler.mjs",
     "e2e:device": "node scripts/e2e-device.mjs",
     "access": "node scripts/access.mjs",
     "e2e:ui": "node scripts/e2e-ui/photos.mjs && node scripts/e2e-ui/portnews.mjs",
