@@ -1,4 +1,4 @@
-# Paperframe scheduler (user decision D-E): calls /api/jobs/tick every 5 minutes.
+# Paperframe manual tick: calls /api/jobs/tick once (Actions tab → jobs-tick → Run workflow).
 # The tick itself decides what's due (weather 10 min, news 20 min, quotes on the market clock,
 # captions + renders every run) and holds a lock, so an overlapping or late run is harmless.
 #
@@ -8,9 +8,9 @@
 name: jobs-tick
 
 on:
-  schedule:
-    - cron: "*/5 * * * *" # GitHub may delay scheduled runs by a few minutes under load
-  workflow_dispatch: {}    # "Run workflow" button for a manual tick
+  # Manual only. The 5-minute schedule runs in Supabase (pg_cron, migration 0010), because a private
+  # repo's scheduled runs would use ~8,600 of the 2,000 free Actions minutes a month.
+  workflow_dispatch: {} # "Run workflow" button for a manual tick
 
 concurrency:
   group: jobs-tick
