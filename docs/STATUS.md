@@ -27,8 +27,9 @@ Phase 3 and 4 QA audits are done and fixed (`docs/qa/REMEDIATION-2026-09-27d.md`
 
 **Ship**
 - [x] Deployed to Vercel 2026-09-27: **https://paperframe-ten.vercel.app** (project `paperframe`, region pdx1 next to Supabase us-west-2). 8 runtime env vars set (SUPABASE_DB_URL deliberately not, migrations run locally). Verified on production: e2e:live 20/20, e2e:device 32/32, renders inspected.
-- [ ] User: add the Vercel URL to Supabase (Site URL + Redirect URLs) and to Google OAuth "Authorized JavaScript origins"; see `docs/HARDWARE-AND-SETUP.md` §2
-- Push the repo to GitHub, add repo secrets PAPERFRAME_URL + CRON_SECRET: `.github/workflows/jobs-tick.yml` then ticks every 5 min
+- [x] User added the Vercel URL to Supabase + Google, disabled the Email provider (verified: only Google enabled) and signed in on production. Invite hook: user said done; not verifiable from outside (admin API may bypass it); the DB invite gate holds either way.
+- [x] GitHub: private repo `arorarishabh-coder/paperframe` (pushed 2026-09-29); Actions secrets set; jobs-tick is manual-only
+- [x] Scheduler: Supabase pg_cron every 5 min → `/api/jobs/tick` (0010, Vault secrets). First run 2026-09-29 05:50 UTC → 200. Status: `npm run db:scheduler`
 - Real Pi + Waveshare 7.5" test (driver partial refresh, buttons, lgpio); then pin `WAVESHARE_REF`
 - PRD §13 success check
 

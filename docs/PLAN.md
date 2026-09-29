@@ -69,7 +69,7 @@ Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
 - [x] Per-user renders from live data with data fingerprints (redraw only on change; date rolls at midnight; stale items removed); pages without content are skipped
 - [x] `/api/jobs/tick` (CRON_SECRET, timing-safe) + `npm run jobs` local runner; job_runs log
 - [x] `npm run e2e:live` 18/18 (real APIs + Claude), full regression green
-- [x] Production scheduler (user decision D-E): `.github/workflows/jobs-tick.yml`, every 5 min; activate at deploy with the PAPERFRAME_URL + CRON_SECRET repo secrets
+- [x] Production scheduler: D-E (GitHub Actions) was revised 2026-09-29 by the user to **Supabase pg_cron + pg_net** (`0010_scheduler.sql`, every 5 min; URL + secret in Vault via `npm run db:scheduler`), because a private repo's 5-minute runs would use ~8,600 of 2,000 free Actions minutes a month. `.github/workflows/jobs-tick.yml` stays as a manual trigger.
 - [x] PRD §10 `/api/ai/*` endpoints → background jobs + on-demand buttons (user decision D-B, recorded deviation): Refresh weather (Home), New caption (Photos), Refresh prices (Portfolio); the longer weather brief is shown on Home
 - Model: `claude-haiku-4-5` (user's choice). PRD "pool of ≥200 caption templates" replaced by AI + never-reuse history (recorded deviation).
 
