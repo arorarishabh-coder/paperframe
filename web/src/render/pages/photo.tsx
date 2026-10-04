@@ -44,7 +44,7 @@ export function PhotoPage({
           <Text style={{ fontSize: 56, fontWeight: 500, lineHeight: 1, letterSpacing: -1 }}>{clock.time}</Text>
           <Text style={{ fontSize: 17 }}>{clock.ampm}</Text>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", fontSize: 14, lineHeight: 1.4, marginTop: 8, whiteSpace: "nowrap" }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", fontSize: 18, fontWeight: 500, lineHeight: 1.35, marginTop: 8, whiteSpace: "nowrap" }}>
           <Text>{clock.date}</Text>
           <Text>{clock.weekday}</Text>
         </div>
