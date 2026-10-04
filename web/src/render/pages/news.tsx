@@ -6,7 +6,7 @@ const PAD_X = 36;
 const COL_PAD = 16;
 const BODY_SIZE = 16;
 const BODY_LH = 1.3;
-const BODY_LINES = 6;
+const BODY_LINES = 7;
 
 export function newsImageBox(profile: PanelProfile) {
   const colW = Math.floor((profile.width - PAD_X * 2) / 3);

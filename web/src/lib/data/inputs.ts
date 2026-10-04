@@ -16,7 +16,7 @@ import { describeWeather } from "@/render/weather-codes";
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r10"; // r10: Notes page
+const RENDER_VERSION = "r11"; // r11: AI headlines + fitted extracts on the Briefing
 
 export type PageItem = { page: PageType; item_id: string; hash: string; build: () => Promise<RenderInput> };
 
@@ -89,7 +89,7 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
   const { data: stories } = sources.length
     ? await db
         .from("news_items")
-        .select("url, section, title, extract, image_url, published_at")
+        .select("url, section, title, frame_title, extract, image_url, published_at")
         .in("source", sources)
         .not("extract", "is", null)
         .order("published_at", { ascending: false, nullsFirst: false })
@@ -218,7 +218,7 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
     items.push({
       page: "news",
       item_id: `news-${screen}`,
-      hash: fingerprint({ trio: trio.map((t) => [t.url, t.title, t.extract, t.image_url]), dateKey, edition }),
+      hash: fingerprint({ trio: trio.map((t) => [t.url, t.frame_title ?? t.title, t.extract, t.image_url]), dateKey, edition }),
       build: async () => {
         const data: NewsData = {
           clock: clockOnly,
@@ -226,7 +226,7 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
           stories: await Promise.all(
             trio.map(async (t) => ({
               kicker: t.section ?? "News",
-              title: t.title,
+              title: t.frame_title ?? t.title, // AI-written, sized to the column
               body: t.extract ?? "",
               image: t.image_url ? await download(t.image_url) : undefined,
             })),

@@ -201,6 +201,18 @@ export function stressInputs(): Record<string, RenderInput> {
       },
     },
     "stress-news-empty": { type: "news", data: { ...news.data, stories: [] } },
+    // Worst case at the AI budgets (44-char headline, 130-char extract), wide letters: must fit, no "…".
+    "stress-news-max": {
+      type: "news",
+      data: {
+        ...news.data,
+        stories: news.data.stories.map((st) => ({
+          ...st,
+          title: "Wildfire Moves Toward Homes Near Highway W",
+          body: "Wardens warned on Monday that dry winds would push the WWII-era blaze toward mountain homes and ordered more crews in by nightfall.",
+        })),
+      },
+    },
     "stress-notes-4": {
       type: "notes",
       data: {

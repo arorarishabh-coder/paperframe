@@ -65,6 +65,8 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
       .map((type) => ({
         type,
         item_interval_sec: type === "photos" ? settings.photo_interval_sec : 0,
+        // The Briefing shows the next three stories each time it comes round (user request 2026-10-04).
+        rotate_on_visit: type === "news",
         items: sortItems(
           type,
           rendered.filter((r) => r.page === type),

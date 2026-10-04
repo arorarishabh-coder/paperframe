@@ -76,7 +76,9 @@ export async function captionPhoto(jpegBase64: string, style: "motivating" | "ro
 
 // ---------------------------------------------------------------- news
 const NewsDigest = z.object({
-  extract: z.string().describe("40 to 45 words for the frame: the key facts in plain language"),
+  // Sized to the Briefing column (3 lines at 19px, 6 lines at 16px) so nothing is ever cut off.
+  headline: z.string().describe("A complete, plain, factual headline for the frame: at most 6 words and 40 characters, no clickbait"),
+  extract: z.string().describe("One or two complete sentences for the frame with the key facts: at most 18 words and 120 characters"),
   summary: z.string().describe("120 to 180 words for the app: what happened, context, and what's next if the text says so"),
 });
 export type NewsDigest = z.infer<typeof NewsDigest>;
@@ -88,10 +90,68 @@ export async function digestStory(title: string, text: string): Promise<NewsDige
     content: `Headline: ${title}\n\nArticle text:\n${text.slice(0, 12000)}`,
     maxTokens: 700,
   });
-  return { extract: clipWords(out.extract, 48), summary: clipWords(out.summary, 190) };
+  let { headline, extract } = { headline: tidy(out.headline), extract: tidy(out.extract) };
+  // Models miscount characters, and the frame never cuts text: send anything too long back to be
+  // rewritten (with its measured length), at most twice, before a last-resort sentence-level trim.
+  for (let round = 0; round < 2 && (headline.length > FRAME_TITLE_MAX || extract.length > FRAME_EXTRACT_MAX); round++) {
+    const fix = await parse(FrameText, {
+      system: "You shorten text for a small e-ink news column. Keep it complete, factual and grammatical. Never end mid-sentence. No emoji.",
+      content:
+        `Headline (${headline.length} characters, must be at most ${FRAME_TITLE_MAX}): ${headline}\n` +
+        `Summary (${extract.length} characters, must be at most ${FRAME_EXTRACT_MAX}): ${extract}\n\n` +
+        "Rewrite whichever is too long so it fits; keep the other as it is.",
+      maxTokens: 300,
+    });
+    headline = tidy(fix.headline);
+    extract = tidy(fix.extract);
+  }
+  return {
+    headline: headline.length <= FRAME_TITLE_MAX ? headline : shortTitle(title, headline),
+    extract: looksCut(extract) ? fitWhole(tidy(out.extract), FRAME_EXTRACT_MAX) : fitWhole(extract, FRAME_EXTRACT_MAX),
+    summary: clipWords(out.summary, 190),
+  };
+}
+
+const tidy = (s: string) => s.trim().replace(/\s+/g, " ");
+
+/** A shortening that chopped its own sentence ("…attack on a Tel.") ends on a short stub word. */
+function looksCut(s: string): boolean {
+  const last = s.replace(/[.!?"'”’)]+$/, "").split(" ").at(-1) ?? "";
+  return !/[.!?]["'”’)]?$/.test(s) || (last.length < 4 && !/^\d/.test(last) && !/^(US|UK|EU|UN|AI|it|up|now|day|war|law|tax|job|age|aid|car|bus|art|oil|gas|end|win|run|out|off|set|bid|cut|fee|fan|map|pay|lab|ban)$/i.test(last));
+}
+
+/** Last resort for a headline: the outlet's own title if it fits, else whole words that fit (no full stop). */
+function shortTitle(original: string, ai: string): string {
+  const own = tidy(original);
+  if (own.length <= FRAME_TITLE_MAX) return own;
+  return ai.slice(0, FRAME_TITLE_MAX + 1).replace(/\s+\S*$/, "").replace(/[,;:\-–—]+$/, "");
 }
 
 // ---------------------------------------------------------------- helpers
+/** Briefing column budgets (measured on the 800×480 render with wide-letter stress text). */
+export const FRAME_TITLE_MAX = 44;
+export const FRAME_EXTRACT_MAX = 130;
+
+const FrameText = z.object({
+  headline: z.string().describe(`At most ${FRAME_TITLE_MAX} characters`),
+  extract: z.string().describe(`At most ${FRAME_EXTRACT_MAX} characters, complete sentences`),
+});
+
+/**
+ * Fit text to a budget without an ellipsis: keep whole sentences; else end at the last clause
+ * (comma/semicolon) or word and close with a full stop. The frame never shows "…".
+ */
+export function fitWhole(s: string, max: number): string {
+  const t = s.trim().replace(/\s+/g, " ");
+  if (t.length <= max) return t;
+  const head = t.slice(0, max + 1);
+  const sentence = Math.max(head.lastIndexOf(". "), head.lastIndexOf("! "), head.lastIndexOf("? "));
+  if (sentence >= max * 0.5) return head.slice(0, sentence + 1);
+  if (sentence > 0) return head.slice(0, sentence + 1); // a shorter but complete text beats a cut one
+  const clause = Math.max(head.lastIndexOf(", "), head.lastIndexOf("; "));
+  const cut = clause >= max * 0.5 ? clause : head.slice(0, max).lastIndexOf(" ");
+  return head.slice(0, cut > 0 ? cut : max).replace(/[,;:\-–—\s]+$/, "") + ".";
+}
 /** Shorten to a natural break (last comma/semicolon before the limit), falling back to a word boundary. */
 function fitLine(s: string, max: number): string {
   const t = s.trim().replace(/\s+/g, " ").replace(/[.]$/, "");

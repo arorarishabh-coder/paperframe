@@ -2,7 +2,7 @@ import "server-only";
 import { XMLParser } from "fast-xml-parser";
 import { NEWS_SOURCES } from "@/lib/news-sources";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { digestStory } from "./ai";
+import { digestStory, fitWhole, FRAME_EXTRACT_MAX, FRAME_TITLE_MAX } from "./ai";
 import { safeFetch } from "./safe-fetch";
 
 const KEEP = 40; // PRD §8
@@ -153,7 +153,7 @@ export async function refreshNews(maxDigests = 12): Promise<{ fetched: number; a
   const { data: pending } = await db
     .from("news_items")
     .select("id, url, title, feed_description")
-    .is("extract", null)
+    .or("extract.is.null,frame_title.is.null")
     .order("published_at", { ascending: false, nullsFirst: false })
     .limit(maxDigests);
   let digested = 0;
@@ -162,11 +162,11 @@ export async function refreshNews(maxDigests = 12): Promise<{ fetched: number; a
       const body = (await articleText(p.url)) || p.feed_description || "";
       if (body.length < 80) {
         // Too little text to summarize honestly: use the feed's own description as-is.
-        await db.from("news_items").update({ extract: p.feed_description || p.title }).eq("id", p.id);
+        await db.from("news_items").update({ extract: fitWhole(p.feed_description || p.title, FRAME_EXTRACT_MAX), frame_title: fitWhole(p.title, FRAME_TITLE_MAX) }).eq("id", p.id);
         continue;
       }
       const d = await digestStory(p.title, body);
-      await db.from("news_items").update({ extract: d.extract }).eq("id", p.id);
+      await db.from("news_items").update({ extract: d.extract, frame_title: d.headline }).eq("id", p.id);
       await db.from("ai_cache").upsert({ key: `news:${p.url}`, value: d.summary });
       digested++;
     } catch (e) {

@@ -20,6 +20,7 @@ class Page:
     items: list[Item]
     dwell_sec: float | None = None
     item_interval_sec: float = 0
+    rotate_on_visit: bool = False  # show the next item each time the page comes up (the Briefing)
 
 
 @dataclass
@@ -47,6 +48,7 @@ def parse_pages(manifest: dict[str, Any], available: set[str] | None = None) -> 
                     items=items,
                     dwell_sec=p.get("dwell_sec"),
                     item_interval_sec=float(p.get("item_interval_sec") or 0),
+                    rotate_on_visit=bool(p.get("rotate_on_visit")),
                 )
             )
     return pages
@@ -117,6 +119,12 @@ class Navigator:
     def _pinned(self, page: Page) -> bool:
         return self.cfg.pinned_page == page.type and any(i.id == self.cfg.pinned_item for i in page.items)
 
+    def _arrive(self) -> None:
+        """Entering a page: a rotate-on-visit page moves on to its next item."""
+        page = self.pages[self.page_idx]
+        if page.rotate_on_visit and len(page.items) > 1:
+            self.item_idx[page.type] = (self.item_idx.get(page.type, 0) + 1) % len(page.items)
+
     # ---- manual navigation (buttons) ----
     def _manual(self, now: float) -> None:
         self.hold_until = now + self.cfg.manual_hold_sec
@@ -126,6 +134,7 @@ class Navigator:
         if len(self.pages) < 2:
             return False
         self.page_idx = (self.page_idx + step) % len(self.pages)
+        self._arrive()
         self._manual(now)
         return True
 
@@ -134,7 +143,9 @@ class Navigator:
         types = [p.type for p in self.pages]
         if page_type not in types:
             return False
-        self.page_idx = types.index(page_type)
+        if types.index(page_type) != self.page_idx:
+            self.page_idx = types.index(page_type)
+            self._arrive()
         self._manual(now)
         return True
 
@@ -167,6 +178,7 @@ class Navigator:
             if now - self.page_since >= self._dwell(page):
                 self.page_idx = (self.page_idx + 1) % len(self.pages)
                 self.page_since = now
+                self._arrive()
 
         return self.current_ids() != before
 

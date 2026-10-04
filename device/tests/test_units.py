@@ -261,3 +261,26 @@ def test_fast_4gray_planes_match_the_vendor_driver():
     img.putdata([rnd.choice((0x00, 0x80, 0xC0, 0xFF)) for _ in range(w * h)])
     lv = to_levels(img)
     assert planes_4gray(lv) == _vendor_display_4gray_planes(buffer_4gray(lv))
+
+
+def test_rotate_on_visit_shows_the_next_item_each_time():
+    from paperframe.navigator import Navigator, parse_nav_config, parse_pages
+
+    manifest = {
+        "pages": [
+            {"type": "home", "items": [{"id": "home", "etag": "h", "image_url": "/h"}]},
+            {"type": "news", "rotate_on_visit": True, "items": [{"id": f"news-{i}", "etag": f"n{i}", "image_url": f"/n{i}"} for i in (1, 2, 3)]},
+        ]
+    }
+    nav = Navigator()
+    nav.load(parse_pages(manifest), parse_nav_config({"page_dwell_sec": 60}), 0)
+    seen = []
+    t = 0
+    for _ in range(6):
+        t += 61
+        nav.tick(t)
+        seen.append(nav.current_ids())
+    news = [i for p, i in seen if p == "news"]
+    assert news == ["news-2", "news-3", "news-1"]  # a new trio on every visit, wrapping round
+    nav.load(parse_pages(manifest), parse_nav_config({"page_dwell_sec": 60}), t)
+    assert nav.current_ids() == seen[-1]  # a re-sync doesn't skip ahead
