@@ -56,7 +56,7 @@ export default async function Home() {
         <div className="label" id="device-h">
           Frame
         </div>
-        <FrameCard frame={frame} />
+        <FrameCard frame={frame} pages={pages.filter((p) => (rows ?? []).some((r) => r.page === p))} />
       </section>
 
       <WeatherCard city={settings.city} weather={weather} />

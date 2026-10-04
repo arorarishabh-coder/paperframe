@@ -25,8 +25,8 @@ function ago(iso: string | null): string {
   return `${Math.round(s / 86400)} days ago`;
 }
 
-export function FrameCard({ frame }: { frame: Frame | null }) {
-  return frame ? <Connected frame={frame} /> : <ClaimForm />;
+export function FrameCard({ frame, pages = [] }: { frame: Frame | null; pages?: string[] }) {
+  return frame ? <Connected frame={frame} pages={pages} /> : <ClaimForm />;
 }
 
 function ClaimForm() {
@@ -78,7 +78,7 @@ function ClaimForm() {
   );
 }
 
-function Connected({ frame }: { frame: Frame }) {
+function Connected({ frame, pages }: { frame: Frame; pages: string[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(frame.name);
@@ -86,11 +86,14 @@ function Connected({ frame }: { frame: Frame }) {
   const [pending, start] = useTransition();
   const online = frame.last_sync_at && Date.now() - new Date(frame.last_sync_at).getTime() < 5 * 60 * 1000;
   const [pushState, setPushState] = useState<"idle" | "sending" | "sent">("idle");
+  // Which push is in flight / last sent: null = plain "Push now", else a page ("Show on frame").
+  const [pushPage, setPushPage] = useState<string | null>(null);
 
-  async function pushNow() {
+  async function pushNow(page: string | null = null) {
     setPushState("sending");
+    setPushPage(page);
     setError(null);
-    const res = await fetch("/api/device/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: frame.id }) });
+    const res = await fetch("/api/device/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: frame.id, page }) });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
       setPushState("idle");
@@ -146,13 +149,36 @@ function Connected({ frame }: { frame: Frame }) {
           {error}
         </p>
       ) : null}
+      {pages.length > 1 ? (
+        <div className={styles.showOn} role="group" aria-labelledby="show-on-h">
+          <span className="label" id="show-on-h">
+            Show on frame
+          </span>
+          <div className={styles.pageChips}>
+            {pages.map((p) => (
+              <button
+                key={p}
+                type="button"
+                className={styles.chip}
+                aria-pressed={frame.current_page === p}
+                onClick={() => pushNow(p)}
+                disabled={pushState === "sending"}
+              >
+                {pushState === "sending" && pushPage === p ? "Sending…" : (PAGE_NAMES[p] ?? p)}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <div className={styles.actions}>
-        <button type="button" className={styles.primary} onClick={pushNow} disabled={pushState === "sending"}>
-          {pushState === "sending" ? "Sending…" : "Push now"}
+        <button type="button" className={styles.primary} onClick={() => pushNow()} disabled={pushState === "sending"}>
+          {pushState === "sending" && pushPage === null ? "Sending…" : "Push now"}
         </button>
         {pushState === "sent" ? (
           <span className={styles.deviceHelp} role="status">
-            Sent. Your frame redraws within a minute.
+            {pushPage
+              ? `Sent. ${PAGE_NAMES[pushPage] ?? pushPage} appears within a minute and stays for 5 minutes.`
+              : "Sent. Your frame redraws within a minute."}
           </span>
         ) : null}
       </div>

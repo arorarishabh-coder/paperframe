@@ -219,3 +219,52 @@ def test_push_now_works_during_quiet_hours(server, make_agent, clock):
     agent.next_sync_at = 0
     agent.step()
     assert len(display.frames) == frames + 1 and display.frames[-1][1] is False
+
+
+def test_show_on_frame_jumps_to_the_page_and_holds_it(server, make_agent, clock):
+    state, agent, display = boot_claimed(server, make_agent)
+    assert agent.nav.current_ids()[0] == "home"
+    frames = len(display.frames)
+    state.push_id, state.push_page = "push-photo", "photos"
+    agent.next_sync_at = 0
+    agent.step()
+    assert agent.nav.current_ids()[0] == "photos"
+    assert len(display.frames) == frames + 1 and display.frames[-1][1] is False  # full refresh
+    assert state.acks[-1]["page"] == "photos"
+    clock.advance(state.dwell + 5)  # past the normal dwell, inside the 300 s hold
+    agent.step()
+    assert agent.nav.current_ids()[0] == "photos"
+    clock.advance(300)  # hold over: rotation resumes
+    agent.step()
+    assert agent.nav.current_ids()[0] == "portfolio"
+
+
+def test_show_on_frame_unknown_page_just_redraws(server, make_agent, clock):
+    state, agent, display = boot_claimed(server, make_agent)
+    frames = len(display.frames)
+    state.push_id, state.push_page = "push-x", "nope"
+    agent.next_sync_at = 0
+    agent.step()
+    assert agent.nav.current_ids()[0] == "home"
+    assert len(display.frames) == frames + 1
+
+
+def test_show_on_frame_waits_for_a_failed_download(server, make_agent, clock):
+    state, url = server
+    state.failing_images = {"portfolio"}
+    agent, display = make_agent(url)
+    agent.boot()
+    agent.step()
+    state.claimed = True
+    agent.next_sync_at = 0
+    agent.step()
+    state.push_id, state.push_page = "push-port", "portfolio"
+    agent.next_sync_at = 0
+    agent.step()  # portfolio bitmap still failing: the push is kept, not spent
+    assert agent.state.extra.get("push_id") != "push-port"
+    assert agent.nav.current_ids()[0] == "home"
+    state.failing_images = set()
+    agent.next_sync_at = 0
+    agent.step()  # retry succeeds: now it jumps
+    assert agent.state.extra["push_id"] == "push-port"
+    assert agent.nav.current_ids()[0] == "portfolio"

@@ -16,7 +16,7 @@ const STALE_MS = 10 * 60 * 1000;
  * bitmaps already rendered. Syncs never render (QA-63), except a brand-new frame's first sync;
  * if the renders are stale (no scheduler running) a refresh is queued after the response.
  */
-export async function buildManifest(settings: Settings, pushId: string | null = null) {
+export async function buildManifest(settings: Settings, pushId: string | null = null, pushPage: string | null = null) {
   const pages = settings.page_order.filter(
     (p): p is PageType => PAGE_TYPES.includes(p as PageType) && settings.pages_enabled.includes(p),
   );
@@ -57,6 +57,7 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
       full_refresh_every: 8,
       poll_sec: 60, // unchanged check-ins are a tiny 304; keeps "Push now" and edits under a minute
       push_id: pushId,
+      push_page: pushId && pushPage && rendered.some((r) => r.page === pushPage) && pages.includes(pushPage as PageType) ? pushPage : null, // "Show on frame"
       pinned: settings.pinned_photo_id ? { page: "photos", item_id: settings.pinned_photo_id } : null,
     },
     pages: pages

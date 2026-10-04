@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { signInTestUser } from "../lib/test-session.mjs";
 
 const WEB = path.resolve(process.cwd()) + "/";
 const req = createRequire(WEB + "package.json");
@@ -37,7 +38,7 @@ async function user(tag) {
   users.push(data.user.id);
   const jar = new Map();
   const ssr = createServerClient(U, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, { realtime, cookies: { getAll: () => [...jar].map(([name, value]) => ({ name, value })), setAll: (l) => l.forEach(({ name, value }) => jar.set(name, value)) } });
-  await ssr.auth.signInWithPassword({ email, password });
+  await signInTestUser(admin, ssr, email);
   return { id: data.user.id, ssr, cookies: [...jar].map(([name, value]) => ({ name, value, domain: "127.0.0.1", path: "/" })) };
 }
 const TEST_URLS = [`https://example.invalid/e2e-${stamp}-1`, `https://example.invalid/e2e-${stamp}-2`, `https://example.invalid/e2e-${stamp}-3`];

@@ -34,6 +34,6 @@ export async function GET(req: Request) {
 
   await db.from("devices").update({ last_sync_at: now.toISOString() }).eq("id", device.id);
   const settings = await ensureSettings(device.user_id);
-  const { body, etag } = await buildManifest(settings, device.push_requested_at);
+  const { body, etag } = await buildManifest(settings, device.push_requested_at, device.push_page);
   return reply(body, etag, req);
 }

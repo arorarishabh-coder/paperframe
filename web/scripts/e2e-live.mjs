@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
+import { signInTestUser } from "./lib/test-session.mjs";
 
 const BASE = process.env.E2E_BASE || "http://127.0.0.1:3002";
 const env = Object.fromEntries(fs.readFileSync(".env.local", "utf8").split(/\r?\n/).filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]));
@@ -45,7 +46,7 @@ try {
   uid = cu.user.id;
   const jar = new Map();
   const ssr = createServerClient(U, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, { cookies: { getAll: () => [...jar].map(([name, value]) => ({ name, value })), setAll: (l) => l.forEach(({ name, value }) => jar.set(name, value)) } });
-  await ssr.auth.signInWithPassword({ email, password });
+  await signInTestUser(admin, ssr, email);
   const cookie = [...jar].map(([n, v]) => `${n}=${v}`).join("; ");
 
   // The user's data, written the way the app does (as the user, through RLS).

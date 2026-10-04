@@ -8,6 +8,7 @@ import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import WebSocket from "ws";
+import { signInTestUser } from "./lib/test-session.mjs";
 
 // Plain Node 20 has no global WebSocket, which supabase-js needs (Next.js supplies one in the app).
 const realtime = { transport: WebSocket };
@@ -35,8 +36,7 @@ async function testUser(tag, invite = true) {
   users.push(data.user.id);
   const jar = new Map();
   const ssr = createServerClient(URL_, ANON, { realtime, cookies: { getAll: () => [...jar].map(([name, value]) => ({ name, value })), setAll: (list) => list.forEach(({ name, value }) => (value ? jar.set(name, value) : jar.delete(name))) } });
-  const { error: e2 } = await ssr.auth.signInWithPassword({ email, password });
-  if (e2) throw e2;
+  await signInTestUser(admin, ssr, email);
   return { id: data.user.id, cookie: [...jar].map(([n, v]) => `${n}=${v}`).join("; ") };
 }
 const post = (p, body, cookie) => fetch(BASE + p, { method: "POST", headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body) });
@@ -111,6 +111,18 @@ try {
   check("owner pushes the frame", (await post("/api/device/push", { id: st.device_id }, u1.cookie)).status === 200);
   const pushed = await (await fetch(`${BASE}/api/device/sync`, { headers: devHeaders })).json();
   check("the push reaches the frame's next sync", typeof pushed.config.push_id === "string" && pushed.config.push_id !== manifest.config.push_id);
+  check("a plain push names no page", pushed.config.push_page === null);
+  check("an unknown page is refused", (await post("/api/device/push", { id: st.device_id, page: "nope" }, u1.cookie)).status === 400);
+  const target = pushed.pages.at(-1)?.type; // a page the frame actually has
+  check("owner asks the frame to show a page", (await post("/api/device/push", { id: st.device_id, page: target }, u1.cookie)).status === 200);
+  const shown = await (await fetch(`${BASE}/api/device/sync`, { headers: devHeaders })).json();
+  check("the page request reaches the frame", !!target && shown.config.push_page === target && shown.config.push_id !== pushed.config.push_id, target);
+  const missing = ["home", "weather", "photos", "portfolio", "news"].find((p) => !shown.pages.some((x) => x.type === p));
+  if (missing) {
+    await post("/api/device/push", { id: st.device_id, page: missing }, u1.cookie);
+    const none = await (await fetch(`${BASE}/api/device/sync`, { headers: devHeaders })).json();
+    check("a page the frame doesn't have is never named", none.config.push_page === null, missing);
+  }
   const logRes = await fetch(`${BASE}/api/device/log?id=${st.device_id}`, { headers: { Cookie: u1.cookie } });
   check("owner downloads the frame's log", logRes.status === 200 && (await logRes.text()).includes("paperframe"));
 

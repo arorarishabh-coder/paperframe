@@ -129,6 +129,15 @@ class Navigator:
         self._manual(now)
         return True
 
+    def go_to(self, page_type: str, now: float) -> bool:
+        """Jump to a page by type ("Show on frame" in the app) and hold it like a button press."""
+        types = [p.type for p in self.pages]
+        if page_type not in types:
+            return False
+        self.page_idx = types.index(page_type)
+        self._manual(now)
+        return True
+
     def move_item(self, step: int, now: float) -> bool:
         cur = self.current()
         if not cur or len(cur[0].items) < 2:

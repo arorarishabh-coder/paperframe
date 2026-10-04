@@ -36,6 +36,8 @@ export async function POST(req: Request) {
           claimed_at: null,
           claim_code: claimCode,
           claim_expires_at: expiresAt,
+          push_requested_at: null, // a re-registered frame must not replay the previous owner's push
+          push_page: null,
         },
         { onConflict: "hw_id" },
       )

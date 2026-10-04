@@ -93,4 +93,20 @@
   cursor: pointer;
 }
 .actions { display: flex; gap: 20px; flex-wrap: wrap; }
+.showOn { display: grid; gap: 8px; margin-top: 4px; }
+.pageChips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip {
+  font: inherit;
+  font-size: 15px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.chip:hover { border-color: var(--ink); }
+.chip[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.chip:disabled { opacity: 0.45; cursor: not-allowed; }
 .error { font-style: italic; border-left: 2px solid var(--ink); padding-left: 12px; }

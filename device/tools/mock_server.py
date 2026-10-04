@@ -36,6 +36,8 @@ class MockState:
     poll_sec: int = 300
     pinned: dict[str, str] | None = None
     push_id: str | None = None
+    push_page: str | None = None
+    failing_images: set[str] = field(default_factory=set)  # image names that answer 500 (download failures)
     acks: list[dict[str, Any]] = field(default_factory=list)
     registrations: int = 0
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -72,6 +74,7 @@ class MockState:
                 "poll_sec": self.poll_sec,
                 "pinned": self.pinned,
                 "push_id": self.push_id,
+                "push_page": self.push_page,
             },
             "pages": pages,
         }
@@ -140,6 +143,8 @@ def make_handler(state: MockState):
                 if not self._authed():
                     return self._json(401, {"error": "bad token"})
                 path = state.pages_dir / Path(self.path).name
+                if path.stem in state.failing_images:
+                    return self._json(500, {"error": "simulated failure"})
                 if not path.exists():
                     return self._json(404, {"error": "no image"})
                 data = path.read_bytes()

@@ -6,6 +6,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { signInTestUser } from "../lib/test-session.mjs";
 
 const WEB = path.resolve(process.cwd()) + "/";
 const req = createRequire(WEB + "package.json");
@@ -45,7 +46,7 @@ try {
     realtime: { transport: WebSocket },
     cookies: { getAll: () => [...jar].map(([name, value]) => ({ name, value })), setAll: (l) => l.forEach(({ name, value }) => jar.set(name, value)) },
   });
-  await ssr.auth.signInWithPassword({ email, password });
+  await signInTestUser(admin, ssr, email);
   const cookies = [...jar].map(([name, value]) => ({ name, value, domain: "127.0.0.1", path: "/" }));
   const cookieHeader = [...jar].map(([n, v]) => `${n}=${v}`).join("; ");
 

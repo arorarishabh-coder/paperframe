@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   const { data } = await withFreshClaimCode((code, expiresAt) =>
     db
       .from("devices")
-      .update({ user_id: null, claimed_at: null, claim_code: code, claim_expires_at: expiresAt })
+      .update({ user_id: null, claimed_at: null, claim_code: code, claim_expires_at: expiresAt, push_requested_at: null, push_page: null })
       .eq("id", id)
       .eq("user_id", user.id) // only your own frame
       .select("id")

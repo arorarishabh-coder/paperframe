@@ -179,12 +179,19 @@ class Agent:
         self.cache.prune(keep)
 
         # "Push now" from the app: a new push id means redraw right away with a clean full refresh,
-        # even in quiet hours (someone just asked for it). Each push id acts once.
+        # even in quiet hours (someone just asked for it). Each push id acts once. With push_page
+        # ("Show on frame") it first jumps to that page and holds it like a button press.
         push_id = (manifest.get("config") or {}).get("push_id")
-        if push_id and push_id != self.state.extra.get("push_id"):
+        push_page = (manifest.get("config") or {}).get("push_page")
+        # A page push whose bitmap failed to download waits for the retry (next sync) instead of being spent.
+        waiting = bool(push_page and failures and push_page not in {p.type for p in self.nav.pages})
+        if push_id and push_id != self.state.extra.get("push_id") and not waiting:
             self.state.extra["push_id"] = push_id
             self._save()
-            log.info("push received; redrawing")
+            if push_page and self.nav.go_to(str(push_page), self.mono()):
+                log.info("push received; showing %s", push_page)
+            else:
+                log.info("push received; redrawing")
             self.render(reason="push", force_full=True)
             return
 

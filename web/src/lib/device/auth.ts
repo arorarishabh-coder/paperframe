@@ -11,6 +11,7 @@ export type DeviceRow = {
   claim_code: string | null;
   claim_expires_at: string | null;
   push_requested_at: string | null;
+  push_page: string | null;
 };
 
 /** Resolve the calling device from `Authorization: Bearer <token>`; null if missing/unknown. */
@@ -20,7 +21,7 @@ export async function authDevice(req: Request): Promise<DeviceRow | null> {
   if (token.length < 20 || token.length > 200) return null;
   const { data } = await createAdminClient()
     .from("devices")
-    .select("id, user_id, hw_id, name, panel, claim_code, claim_expires_at, push_requested_at")
+    .select("id, user_id, hw_id, name, panel, claim_code, claim_expires_at, push_requested_at, push_page")
     .eq("token_hash", hashToken(token))
     .maybeSingle();
   return (data as DeviceRow | null) ?? null;

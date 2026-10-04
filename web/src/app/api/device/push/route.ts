@@ -3,9 +3,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isAllowed, NOT_INVITED } from "@/lib/access";
 import { allow } from "@/lib/device/rate-limit";
 
+const PAGES = ["home", "weather", "photos", "portfolio", "news"];
+
 export const runtime = "nodejs";
 
-/** "Push now": the owner's frame redraws at its next check-in (within a minute). */
+/**
+ * "Push now": the owner's frame redraws at its next check-in (within a minute).
+ * With `page` ("Show on frame"), it also jumps to that page and holds it like a button press.
+ */
 export async function POST(req: Request) {
   const supabase = await createClient();
   const {
@@ -17,9 +22,11 @@ export async function POST(req: Request) {
 
   const body = await req.json().catch(() => null);
   const id = typeof body?.id === "string" ? body.id : "";
+  const page = body?.page ?? null;
+  if (page !== null && !PAGES.includes(page)) return Response.json({ error: "Unknown page." }, { status: 400 });
   const { data } = await createAdminClient()
     .from("devices")
-    .update({ push_requested_at: new Date().toISOString() })
+    .update({ push_requested_at: new Date().toISOString(), push_page: page })
     .eq("id", id)
     .eq("user_id", user.id) // only your own frame
     .select("id")
