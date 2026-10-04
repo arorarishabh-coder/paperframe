@@ -79,6 +79,7 @@ Your steps:
    cd device && sudo bash install.sh https://paperframe-ten.vercel.app
    sudo reboot
    ```
+   **Updating later (from the dev PC):** once the deploy key is on the Pi (one-time: append `~/.ssh/paperframe_ed25519.pub` to the Pi's `~/.ssh/authorized_keys`, plus a `paperframe` host alias in `~/.ssh/config`), run `bash device/deploy.sh` from the `eink` folder. It copies `device/` over ssh as a tar stream (keeping permissions) and reruns the installer.
 6. **Claim it.** After the reboot, the panel shows a **6-digit code**. In the app's **Home** page, find the **Frame** card, type the code, and press **Connect frame**. Within about 10 seconds the frame starts showing your pages.
 
 ### Optional buttons
