@@ -85,7 +85,7 @@ try {
   const { count: digested } = await admin.from("news_items").select("*", { count: "exact", head: true }).not("extract", "is", null);
   check("news ingested (≤40) with AI extracts", (newsCount ?? 0) > 0 && (newsCount ?? 0) <= 40 && (digested ?? 0) >= 3, `${newsCount} stories, ${digested} with extracts`);
   const { data: ph } = await admin.from("photos").select("caption, caption_id, subject, panel_path").eq("id", photoId).single();
-  check("photo's 1-bit panel bitmap stored once (QA-63)", ph.panel_path === `${uid}/${photoId}/panel.png`);
+  check("photo's 4-shade panel bitmap stored once (QA-63)", ph.panel_path === `${uid}/${photoId}/panel-g4.png`);
   check("photo captioned by AI (fits, ≤90 chars)", !!ph.caption && ph.caption.length <= 90, `${ph.subject}: “${ph.caption}”`);
   const { data: hist } = await admin.from("caption_history").select("caption_id").eq("user_id", uid);
   check("caption recorded in never-reuse history", (hist ?? []).some((h) => h.caption_id === ph.caption_id));

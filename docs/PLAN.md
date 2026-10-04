@@ -99,7 +99,7 @@ Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
 - [ ] Deploy; claim Pi; success criteria from PRD §13
 
 ## Phase 7 — Integrations & features (user picks 2026-10-04)
-- [ ] **7.1 Grey-shaded photos:** dither photo panels to the 4 panel shades instead of 1-bit; re-dither stored photos (RENDER_VERSION bump).
+- [x] **7.1 Grey-shaded photos (2026-10-04):** dither photo panels to the 4 panel shades instead of 1-bit; re-dither stored photos (RENDER_VERSION bump).
 - [ ] **7.2 Family note board:** short notes typed in the app, shown on the frame.
 - [ ] **7.3 Air quality + pollen:** AQI is already on Weather. US pollen needs Google Pollen API (free monthly tier, billing account); Open-Meteo pollen is Europe-only.
 - [ ] **7.4 Commute:** drive times to 2–3 saved places (user: "several saved places", all day) via a traffic-aware routing API (Google Routes); places set in Settings.

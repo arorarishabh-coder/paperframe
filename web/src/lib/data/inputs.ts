@@ -15,7 +15,7 @@ import { describeWeather } from "@/render/weather-codes";
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r7"; // r7: Literata + 4-grey output (user pick on the real panel)
+const RENDER_VERSION = "r8"; // r8: photos dithered to the 4 panel shades
 
 export type PageItem = { page: PageType; item_id: string; hash: string; build: () => Promise<RenderInput> };
 
@@ -147,7 +147,7 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
       item_id: p.id,
       hash: fingerprint({ p: p.id, path: p.original_path, caption: p.caption ?? "", w: drawnNow, dateKey }),
       build: async () => {
-        // The stored 1-bit panel bitmap (~30 KB), created once per photo, not the original (QA-63).
+        // The stored panel bitmap (4 shades), created once per photo, not the original (QA-63).
         const panelPath = await ensurePanel(p);
         const { data: blob } = await db.storage.from("photos").download(panelPath);
         if (!blob) throw new Error(`panel for photo ${p.id} missing`);
