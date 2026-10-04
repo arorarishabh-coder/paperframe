@@ -38,6 +38,8 @@ const nextConfig: NextConfig = {
     "/api/**": RENDER_FILES,
     // App pages and their server actions render too (Home's first preview, queued renders after edits).
     "/app/**": RENDER_FILES,
+    // The family note page (/n/<token>) redraws the frame after a post.
+    "/n/**": RENDER_FILES,
   },
   serverExternalPackages: ["satori", "@resvg/resvg-js", "sharp"],
   async headers() {

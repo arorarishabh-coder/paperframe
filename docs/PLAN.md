@@ -100,7 +100,7 @@ Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
 
 ## Phase 7 — Integrations & features (user picks 2026-10-04)
 - [x] **7.1 Grey-shaded photos (2026-10-04):** dither photo panels to the 4 panel shades instead of 1-bit; re-dither stored photos (RENDER_VERSION bump).
-- [ ] **7.2 Family note board:** short notes typed in the app, shown on the frame.
+- [x] **7.2 Family note board (2026-10-04):** a Notes page on the frame (newest 4, adaptive layout); `/app/notes` (post, remove, 1 day / 1 week / until removed); a **family link** `/n/<token>` lets family post with no sign-in (hash-only token, rate-limited, resettable). A new note redraws and jumps the frame to Notes for 5 min. Migration 0012; tests in `e2e-ui/notes.mjs`.
 - [ ] **7.3 Air quality + pollen:** AQI is already on Weather. US pollen needs Google Pollen API (free monthly tier, billing account); Open-Meteo pollen is Europe-only.
 - [ ] **7.4 Commute:** drive times to 2–3 saved places (user: "several saved places", all day) via a traffic-aware routing API (Google Routes); places set in Settings.
 - [ ] **7.5 Charles Schwab holdings:** user chose the **direct Schwab Trader API** over SnapTrade. Constraints: individual developer app at developer.schwab.com (approval lead time), OAuth with 30-min access and **7-day refresh tokens that can't be extended**, so the user must re-authorise weekly. Needs a re-auth reminder and a "Reconnect Schwab" button. Read-only use; never place orders. Holdings replace the manually entered ones.

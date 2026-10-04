@@ -75,3 +75,9 @@ Sent after each content change on the glass (not on clock ticks), best effort.
 
 ## Tables (see `supabase/migrations/0001_init.sql`)
 settings · devices · photos · caption_history · portfolio_lots · quotes · news_items · news_prefs · ai_cache · rendered_pages
+
+## Notes (7.2, 2026-10-04)
+- `notes` (RLS owner-only + invite gate): `body` 1–140 chars, `author` ≤30, `via_link`, `created_at`, `expires_at` (null = until removed). Text is cleaned server-side (`cleanNoteText`): emoji, control and format characters are removed, because Literata has no glyphs for them.
+- `note_links` (server-only): one family link per user, **only the sha256 of the token is stored**. The link `/n/<token>` lets anyone post a note to that user's frame without signing in. It is rate-limited per IP (20/h, Vercel's `x-real-ip`), per link (30/h) and per frame (60/h), with validation before any limit is charged. It dies when the owner makes a new link, turns it off, or loses access (invite list). Family notes last at most 1 week (`FAMILY_LIFETIMES`, enforced server-side). A new note's push doesn't overwrite a Show-on-frame tap from the last 60 s. `notes_expiry_after_created` (0013) rejects backdated expiry.
+- Frame page `notes`: the newest 4 unexpired notes. The page exists only while there is at least one; the byline is "author · 5:12 PM / Fri / Sep 22" in the owner's time zone. A new note re-renders the frame and then sets `push_page = "notes"` (Show on frame), in that order.
+

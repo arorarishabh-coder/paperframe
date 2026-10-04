@@ -1,7 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { RenderInput } from "@/render";
-import type { Clock, HomeData, NewsData, Now, PageType, PortfolioData } from "@/render/types";
+import type { Clock, HomeData, NewsData, NotesData, Now, PageType, PortfolioData } from "@/render/types";
+import { noteWhen } from "@/lib/notes-text";
 import { NEWS_SOURCES } from "@/lib/news-sources";
 import type { Settings } from "@/lib/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -15,7 +16,7 @@ import { describeWeather } from "@/render/weather-codes";
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r9"; // r9: back to 1-bit (quiet partial page changes), Literata kept
+const RENDER_VERSION = "r10"; // r10: Notes page
 
 export type PageItem = { page: PageType; item_id: string; hash: string; build: () => Promise<RenderInput> };
 
@@ -234,6 +235,22 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
         return { type: "news", data };
       },
     });
+  }
+
+  // ---------------------------------------------------------------- notes (only while there are any)
+  const { data: notes } = await db
+    .from("notes")
+    .select("body, author, created_at")
+    .eq("user_id", uid)
+    .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+    .order("created_at", { ascending: false })
+    .limit(4);
+  if (notes?.length) {
+    const data: NotesData = {
+      clock: clockOnly,
+      notes: notes.map((n) => ({ body: n.body as string, byline: [n.author, noteWhen(n.created_at as string, s.timezone)].filter(Boolean).join(" · ") })),
+    };
+    items.push({ page: "notes", item_id: "notes", hash: fingerprint({ notes: data.notes, dateKey }), build: async () => ({ type: "notes", data }) });
   }
 
   return items;

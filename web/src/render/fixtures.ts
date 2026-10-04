@@ -110,6 +110,16 @@ export function sampleInputs(): Record<string, RenderInput> {
         ).map(([symbol, name, value, changePct]) => ({ symbol, name, value, changePct })),
       },
     },
+    notes: {
+      type: "notes",
+      data: {
+        clock,
+        notes: [
+          { body: "Dinner at 7, leftovers in the fridge", byline: "Mom · 5:12 PM" },
+          { body: "Happy birthday Ava!", byline: "Dad · 8:03 AM" },
+        ],
+      },
+    },
     news: {
       type: "news",
       data: {
@@ -191,5 +201,24 @@ export function stressInputs(): Record<string, RenderInput> {
       },
     },
     "stress-news-empty": { type: "news", data: { ...news.data, stories: [] } },
+    "stress-notes-4": {
+      type: "notes",
+      data: {
+        clock: news.data.clock,
+        notes: [
+          { body: "Plumber comes Thursday between 8 and noon. Someone please be home to let him in and show him the upstairs bathroom.", byline: "Mom · 9:41 PM" },
+          { body: "Dinner at Grandma's on Sunday at 6. Bring the pie!", byline: "Rishabh · 7:02 PM" },
+          { body: "Soccer practice moved to Wednesday 5:30 at the north field — don't forget shin guards and water.", byline: "Coach Sam · Fri" },
+          { body: "Wifi password is on the fridge.", byline: "Dad · Thu" },
+        ],
+      },
+    },
+    "stress-notes-long": {
+      type: "notes",
+      data: {
+        clock: news.data.clock,
+        notes: [{ body: "Remember: the car goes in for service tomorrow at 7:30 AM, so take the bus or ask for a ride. Keys are in the blue bowl by the door, and the spare is in the drawer.", byline: "Dad · 10:15 PM" }],
+      },
+    },
   };
 }

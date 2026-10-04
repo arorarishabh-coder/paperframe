@@ -93,7 +93,7 @@ try {
   const { data: s } = await admin.from("settings").select("*").eq("user_id", uid).single();
   check("DB: city + coordinates + timezone", s.city === firstPlace && s.lat && s.lon && s.timezone === "America/Chicago", `${s.city} | ${s.lat},${s.lon} | ${s.timezone}`);
   check("DB: units metric", s.units === "metric");
-  check("DB: photos moved above weather", s.page_order.join(",") === "home,photos,weather,portfolio,news", s.page_order.join(","));
+  check("DB: photos moved above weather", s.page_order.join(",") === "home,photos,weather,portfolio,news,notes", s.page_order.join(","));
   check("DB: Briefing disabled", !s.pages_enabled.includes("news"));
   check("DB: photo interval 5 min", s.photo_interval_sec === 300);
   check("DB: quiet hours 22:00–06:30", s.quiet_start?.startsWith("22:00") && s.quiet_end?.startsWith("06:30"));
@@ -122,7 +122,7 @@ try {
 
   // People (owner) card.
   await p.getByLabel("Email to invite").fill(FRIEND);
-  await p.getByLabel("Note").fill("Test friend");
+  await p.getByRole("textbox", { name: "Note", exact: true }).fill("Test friend");
   await p.getByRole("button", { name: "Invite" }).click();
   await p.getByText(FRIEND).waitFor();
   check("invite added (DB)", !!(await admin.from("allowed_emails").select("email").eq("email", FRIEND).maybeSingle()).data);
@@ -170,7 +170,7 @@ try {
   if (friendId) await admin.auth.admin.deleteUser(friendId).catch(() => {});
   await admin.from("allowed_emails").delete().in("email", [FRIEND, email]); // the test admin is auto-added as an owner
   await admin.auth.admin.deleteUser(uid).catch(() => {});
-  for (const page of ["home", "weather", "photos", "portfolio", "news"]) {
+  for (const page of ["home", "weather", "photos", "portfolio", "news", "notes"]) {
     const { data } = await admin.storage.from("renders").list(`${uid}/${page}`);
     if (data?.length) await admin.storage.from("renders").remove(data.map((f) => `${uid}/${page}/${f.name}`));
   }

@@ -14,7 +14,7 @@ export type Frame = {
   battery: number | null;
 };
 
-const PAGE_NAMES: Record<string, string> = { home: "Home", weather: "Weather", photos: "Photo", portfolio: "Portfolio", news: "Briefing" };
+const PAGE_NAMES: Record<string, string> = { home: "Home", weather: "Weather", photos: "Photo", portfolio: "Portfolio", news: "Briefing", notes: "Notes" };
 
 function ago(iso: string | null): string {
   if (!iso) return "never";
