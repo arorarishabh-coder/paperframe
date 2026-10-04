@@ -119,6 +119,7 @@ await check("user cannot write drive times", A, "update commute_times set minute
 await check("user cannot read the API usage counter", A, "select * from api_usage", "error:42501");
 await check("user cannot spend the API budget", A, "select public.use_api('routes-pro', 4800)", "error:42501");
 await check("cap refuses calls once reached", "admin", "select public.use_api('rls-test', 0) as ok", (g) => g === "rows:1");
+await check("settings accept the morning page", A, "update settings set page_order = array['morning','home','weather','photos','portfolio','news','notes','commute'] where user_id=$1", "ok:1", [A]);
 await check("settings accept the commute page", A, "update settings set page_order = array['home','weather','photos','portfolio','news','notes','commute'] where user_id=$1", "ok:1", [A]);
 console.log("-- internal tables and TRUNCATE");
 await check("user cannot read rate_events", A, "select * from rate_events", "error:42501");

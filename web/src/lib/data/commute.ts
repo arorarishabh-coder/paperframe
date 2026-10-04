@@ -5,12 +5,12 @@ import { createAdminClient } from "@/lib/supabase/admin";
 /**
  * 7.4 Commute: traffic-aware drive times from the user's home to up to 3 saved places, via the
  * Google Routes API (computeRoutes, TRAFFIC_AWARE = the "Pro" SKU: 5,000 free calls a month).
- * Budget: 3 places x every 20 min x 6 AM–10 PM ≈ 4,300 calls/month for one frame.
+ * Budget: 3 places x every 20 min x 5 AM–10 PM ≈ 4,650 calls/month for one frame (hard cap 4,800).
  */
 const ROUTES_URL = "https://routes.googleapis.com/directions/v2:computeRoutes";
 export const MAX_PLACES = 3;
 export const COMMUTE_EVERY_MIN = 20;
-const ACTIVE_FROM = 6; // local hour, inclusive
+const ACTIVE_FROM = 5; // local hour, inclusive (the morning page starts at 5)
 const ACTIVE_TO = 22; // local hour, exclusive
 
 /** Hard monthly cap across every caller (migration 0016): stays under Google's 5,000 free calls. */
@@ -74,7 +74,7 @@ function localHour(timeZone: string): number {
 
 /**
  * Refresh drive times for every user with a frame and a home + places (or just `userId`).
- * Outside 6 AM–10 PM local nothing is fetched (and the frame hides the page: data goes stale).
+ * Outside 5 AM–10 PM local nothing is fetched (and the frame hides the page: data goes stale).
  */
 export async function refreshCommutes(opts: { userId?: string; force?: boolean } = {}) {
   const db = createAdminClient();

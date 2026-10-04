@@ -93,3 +93,10 @@ settings · devices · photos · caption_history · portfolio_lots · quotes · 
 - Settings save changes only what changed: an unchanged address keeps its row and drive time, and only new or changed routes are looked up.
 - Frame page `commute`: up to 3 rows, shown only while times are fresher than 90 min, so it drops out overnight.
 
+## Morning briefing (7.6, 2026-10-04)
+- Frame page `morning` (migration 0017), first in the default order. It is rendered only from **5 to 9 AM** in the owner's time zone: it appears and disappears within one 5-minute render tick.
+- Blocks, each drawn only when its data exists: the weather now plus high/low and the AI outlook; drive times (up to 3, with traffic delay); the top story (AI headline and summary); the newest note (type sized by length, so 140 characters fit). Nothing is cut with "…" at maximum lengths.
+- **Daily jump:** the first time it renders each day outside quiet hours, the server sets `push_page = "morning"` on the owner's frames and records `devices.morning_pushed_on` (0018). It runs once per local day, so a later Show-on-frame tap wins, and it never fires during quiet hours, so nothing flashes at night.
+- The commute job starts at 5 AM so drive times are there from the start (about 4,650 lookups a month, inside the 4,800 cap).
+- Deviation from the original plan: no calendar block yet (Google Calendar wasn't picked).
+

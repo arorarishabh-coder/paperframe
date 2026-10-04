@@ -5,7 +5,7 @@ import { Resvg } from "@resvg/resvg-js";
 import { getFonts } from "./fonts";
 import { pngDataUri, prepareImage, toPanelLevels } from "./dither";
 import { DEFAULT_PROFILE, type PanelProfile } from "./profile";
-import type { CommuteData, HomeData, NewsData, NotesData, PhotoData, PortfolioData, WeatherData } from "./types";
+import type { CommuteData, HomeData, MorningData, NewsData, NotesData, PhotoData, PortfolioData, WeatherData } from "./types";
 import { HomePage } from "./pages/home";
 import { WeatherPage } from "./pages/weather";
 import { PhotoPage, photoBox } from "./pages/photo";
@@ -13,6 +13,7 @@ import { PortfolioPage } from "./pages/portfolio";
 import { NewsPage, newsImageBox } from "./pages/news";
 import { NotesPage } from "./pages/notes";
 import { CommutePage } from "./pages/commute";
+import { MorningPage } from "./pages/morning";
 import overlaysJson from "./overlays.json";
 
 export type Overlay = { kind: "clock"; box: number[]; baseline: number; size: number; [k: string]: unknown };
@@ -29,7 +30,8 @@ export type RenderInput =
   | { type: "portfolio"; data: PortfolioData }
   | { type: "news"; data: NewsData }
   | { type: "notes"; data: NotesData }
-  | { type: "commute"; data: CommuteData };
+  | { type: "commute"; data: CommuteData }
+  | { type: "morning"; data: MorningData };
 
 export type RenderedPage = { png: Buffer; etag: string };
 
@@ -69,6 +71,8 @@ async function buildElement(input: RenderInput, profile: PanelProfile): Promise<
       return <NotesPage data={input.data} profile={profile} />;
     case "commute":
       return <CommutePage data={input.data} profile={profile} />;
+    case "morning":
+      return <MorningPage data={input.data} profile={profile} />;
   }
 }
 

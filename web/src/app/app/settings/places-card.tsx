@@ -31,7 +31,7 @@ export function PlacesCard({ home, places, connected }: { home: PlaceInput; plac
         Places
       </h2>
       <p className={ui.help}>
-        Drive times with live traffic from home to up to {MAX} places, on the frame&apos;s Commute page. They update every 20 minutes from 6 AM to 10 PM.
+        Drive times with live traffic from home to up to {MAX} places, on the frame&apos;s Commute page. They update every 20 minutes from 5 AM to 10 PM.
         {connected ? "" : " Google Maps isn't connected yet, so places are saved but no times are fetched."}
       </p>
       <form onSubmit={save} style={{ display: "grid", gap: 14 }}>

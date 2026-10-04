@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { RenderInput } from "@/render";
-import type { Clock, CommuteData, HomeData, NewsData, NotesData, Now, PageType, PortfolioData } from "@/render/types";
+import type { Clock, CommuteData, HomeData, MorningData, NewsData, NotesData, Now, PageType, PortfolioData } from "@/render/types";
 import { noteWhen } from "@/lib/notes-text";
 import { NEWS_SOURCES } from "@/lib/news-sources";
 import type { Settings } from "@/lib/settings";
@@ -16,7 +16,11 @@ import { describeWeather } from "@/render/weather-codes";
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r12"; // r12: Commute page
+const RENDER_VERSION = "r13"; // r13: Morning briefing page
+
+/** The morning briefing is on the frame from 5 AM until 9 AM, local time (7.6). */
+const MORNING_FROM = 5;
+const MORNING_TO = 9;
 
 export type PageItem = { page: PageType; item_id: string; hash: string; build: () => Promise<RenderInput> };
 
@@ -273,6 +277,26 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
       notes: notes.map((n) => ({ body: n.body as string, byline: [n.author, noteWhen(n.created_at as string, s.timezone)].filter(Boolean).join(" · ") })),
     };
     items.push({ page: "notes", item_id: "notes", hash: fingerprint({ notes: data.notes, dateKey }), build: async () => ({ type: "notes", data }) });
+  }
+
+  // ---------------------------------------------------------------- morning briefing (5–9 AM local)
+  if (hour24 >= MORNING_FROM && hour24 < MORNING_TO) {
+    const top = list[0];
+    const newest = notes?.[0];
+    const data: MorningData = {
+      clock: clockOnly,
+      weather: now,
+      outlook: snap?.text?.outlook || null,
+      commute: rows.map((r) => ({ label: r.label, minutes: r.minutes, typical: r.typical })),
+      story: top ? { title: (top.frame_title as string | null) ?? top.title, body: top.extract ?? "" } : null,
+      note: newest ? { body: newest.body as string, byline: [newest.author, noteWhen(newest.created_at as string, s.timezone)].filter(Boolean).join(" · ") } : null,
+    };
+    items.push({
+      page: "morning",
+      item_id: "morning",
+      hash: fingerprint({ ...data, weather: drawnNow, clock: dateKey }),
+      build: async () => ({ type: "morning", data }),
+    });
   }
 
   return items;

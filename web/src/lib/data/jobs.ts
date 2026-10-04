@@ -78,7 +78,39 @@ export async function renderUser(userId: string) {
   if (!s) return 0;
   const settings = s as Settings;
   const pages = settings.page_order.filter((p) => settings.pages_enabled.includes(p)) as PageType[];
-  return (await ensureRendered(settings, pages)).length;
+  const out = await ensureRendered(settings, pages);
+  if (out.some((r) => r.page === "morning")) await jumpToMorning(settings);
+  return out.length;
+}
+
+/** "HH:MM" now in the user's time zone, and the local date. */
+function localNow(timeZone: string) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((x) => [x.type, x.value]),
+  );
+  return { hhmm: `${p.hour}:${p.minute}`, date: `${p.year}-${p.month}-${p.day}` };
+}
+
+/** Same rule as the device (quiet.py): start..end, wrapping past midnight. */
+export function inQuietHours(hhmm: string, start: string | null, end: string | null): boolean {
+  if (!start || !end) return false;
+  const [a, b] = [start.slice(0, 5), end.slice(0, 5)];
+  return a <= b ? hhmm >= a && hhmm < b : hhmm >= a || hhmm < b;
+}
+
+/**
+ * The morning page comes first in the order, but a frame mid-rotation would only reach it after a
+ * full cycle (or never, with auto-advance off). So once a day, when it first appears outside quiet
+ * hours, ask the frame to show it (Show on frame). Never during quiet hours: that would flash at night.
+ */
+async function jumpToMorning(settings: Settings) {
+  const now = localNow(settings.timezone);
+  if (inQuietHours(now.hhmm, settings.quiet_start, settings.quiet_end)) return;
+  await createAdminClient()
+    .from("devices")
+    .update({ push_requested_at: new Date().toISOString(), push_page: "morning", morning_pushed_on: now.date })
+    .eq("user_id", settings.user_id)
+    .or(`morning_pushed_on.is.null,morning_pushed_on.neq.${now.date}`);
 }
 
 /** Re-render every user who has a connected frame (or just `scope.userId`), so syncs stay fast. */
