@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install the Paperframe agent on Raspberry Pi OS Lite (Bookworm).
-#   sudo ./install.sh https://your-paperframe-url
+#   sudo bash install.sh https://your-paperframe-url
 # Safe to re-run: it upgrades the agent in place and keeps /etc/paperframe/agent.toml.
 set -euo pipefail
 
@@ -12,7 +12,7 @@ SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WAVESHARE_REF="${WAVESHARE_REF:-master}"
 
 if [[ $EUID -ne 0 ]]; then
-  echo "Run with sudo: sudo ./install.sh https://your-paperframe-url" >&2
+  echo "Run with sudo: sudo bash install.sh https://your-paperframe-url" >&2
   exit 1
 fi
 
@@ -38,6 +38,11 @@ install -d "$APP_DIR"
 rm -rf "$APP_DIR/paperframe"
 cp -r "$SRC_DIR/paperframe" "$APP_DIR/"
 find "$APP_DIR/paperframe" -name '__pycache__' -prune -exec rm -rf {} +
+# The service runs as the unprivileged 'paperframe' user. Files copied from Windows (scp) can
+# arrive with folders missing the x bit, so Python sees an empty namespace package
+# ("No module named paperframe.__main__"). Normalise: root owns, everyone can read/traverse.
+chown -R root:root "$APP_DIR"
+chmod -R u=rwX,go=rX "$APP_DIR"
 
 echo "==> Fetching the Waveshare e-Paper driver"
 if [[ ! -d "$APP_DIR/waveshare_epd" ]]; then
@@ -51,6 +56,7 @@ if [[ ! -d "$APP_DIR/waveshare_epd" ]]; then
   cp -r "$tmp/e-Paper/RaspberryPi_JetsonNano/python/lib/waveshare_epd" "$APP_DIR/"
   rm -rf "$tmp"
 fi
+chmod -R u=rwX,go=rX "$APP_DIR/waveshare_epd"
 
 echo "==> Writing configuration"
 install -d "$CONF_DIR"
@@ -85,7 +91,7 @@ systemctl enable paperframe.service
 systemctl restart paperframe.service
 
 echo
-echo "Done. The frame will show a 6-digit code: enter it in the Paperframe app under Device."
+echo "Done. The frame will show a 6-digit code: enter it in the Paperframe app: Home → Frame card."
 echo "Logs:   journalctl -u paperframe -f"
 echo "Config: $CONF_DIR/agent.toml"
 echo "Note: if SPI was just enabled for the first time, reboot once (sudo reboot)."
