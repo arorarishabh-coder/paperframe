@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { SettingsForm } from "./settings-form";
 import { AccountCard, PeopleCard } from "./cards";
 import { PlacesCard, type PlaceStatus } from "./places-card";
+import { IphoneCard, type IphoneStatus } from "./iphone-card";
 import { routesConfigured } from "@/lib/data/commute";
 import ui from "../ui.module.css";
 
@@ -40,6 +41,18 @@ export default async function SettingsPage() {
       };
     });
 
+  // iPhone shortcut status (apple_links is server-only; sleep/reminders are owner-readable).
+  const fmt = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: s.timezone, weekday: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+  const { data: link } = await createAdminClient().from("apple_links").select("last_sync_at").eq("user_id", user.id).maybeSingle();
+  const { data: lastNight } = await supabase.from("sleep_nights").select("night, asleep_min").order("night", { ascending: false }).limit(1).maybeSingle();
+  const { data: rl } = await supabase.from("reminder_lists").select("list_name, items").maybeSingle();
+  const iphone: IphoneStatus = {
+    connected: !!link,
+    lastSync: link?.last_sync_at ? fmt(link.last_sync_at) : null,
+    sleep: lastNight ? `${Math.floor(lastNight.asleep_min / 60)} h ${lastNight.asleep_min % 60} m (${lastNight.night})` : null,
+    list: rl ? `${(rl.items as unknown[]).length} open in ${rl.list_name}` : null,
+  };
+
   return (
     <div className={ui.page}>
       <section>
@@ -68,6 +81,7 @@ export default async function SettingsPage() {
         timezones={Intl.supportedValuesOf("timeZone")}
       />
       <PlacesCard home={home} places={placeStatus} connected={routesConfigured()} />
+      <IphoneCard status={iphone} />
       {isAdmin ? <PeopleCard ownerEmail={user.email ?? ""} invites={invites} /> : null}
       <AccountCard email={user.email ?? ""} />
     </div>

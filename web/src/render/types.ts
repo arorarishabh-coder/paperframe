@@ -1,4 +1,4 @@
-export type PageType = "morning" | "home" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute";
+export type PageType = "morning" | "home" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders";
 
 export type WeatherIcon = "clear" | "clear-night" | "partly" | "cloudy" | "fog" | "drizzle" | "rain" | "snow" | "storm";
 
@@ -63,6 +63,14 @@ export type MorningData = {
   commute: { label: string; minutes: number; typical: number }[]; // up to 3
   story: { title: string; body: string } | null;
   note: { body: string; byline: string } | null;
+  sleep: { asleep: string; detail: string } | null; // last night, from the iPhone shortcut
+};
+
+export type RemindersData = {
+  clock: Clock;
+  list: string; // e.g. "Groceries"
+  updated: string; // "7:05 AM"
+  items: { title: string; due: string | null }[]; // due already formatted ("Today", "Tue 5 PM")
 };
 
 export type CommuteData = {

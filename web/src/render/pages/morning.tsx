@@ -31,26 +31,33 @@ export function MorningPage({ data, profile }: { data: MorningData; profile: Pan
           {w && cond ? (
             <div style={{ display: "flex", flexDirection: "column" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-                <Icon name={cond.icon} width={72} stroke={2} />
+                <Icon name={cond.icon} width={data.sleep ? 56 : 72} stroke={2} />
                 <div style={{ display: "flex", flexDirection: "column" }}>
-                  <Text style={{ fontSize: 52, fontWeight: 400, lineHeight: 1 }}>{deg(w.temp)}</Text>
+                  <Text style={{ fontSize: data.sleep ? 44 : 52, fontWeight: 400, lineHeight: 1 }}>{deg(w.temp)}</Text>
                   <Text style={{ fontSize: 16, marginTop: 2 }}>{`High ${deg(w.hi)} · Low ${deg(w.lo)}`}</Text>
                 </div>
               </div>
               {data.outlook ? (
-                <Text style={{ display: "block", fontSize: 21, fontStyle: "italic", fontWeight: 400, marginTop: 10, lineHeight: 1.25, lineClamp: 2 }}>{data.outlook}</Text>
+                <Text style={{ display: "block", fontSize: 21, fontStyle: "italic", fontWeight: 400, marginTop: data.sleep ? 6 : 10, lineHeight: 1.2, lineClamp: 2 }}>{data.outlook}</Text>
               ) : null}
             </div>
           ) : (
             <Text style={{ fontSize: 17 }}>Set your city in the app to see the weather here.</Text>
           )}
 
+          {data.sleep ? (
+            <div style={{ display: "flex", flexDirection: "column", marginTop: 10 }}>
+              <Text style={{ fontSize: 20, fontWeight: 600 }}>{data.sleep.asleep}</Text>
+              <Text style={{ display: "block", fontSize: 16, marginTop: 2, lineClamp: 2 }}>{data.sleep.detail}</Text>
+            </div>
+          ) : null}
+
           {data.commute.length ? (
             <div style={{ display: "flex", flexDirection: "column", marginTop: "auto" }}>
               <HRule mb={8} />
               <Label>Drive times</Label>
               {data.commute.slice(0, 3).map((c, i) => (
-                <div key={i} style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginTop: 6, gap: 12 }}>
+                <div key={i} style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginTop: data.sleep ? 3 : 6, gap: 12 }}>
                   <Text style={{ display: "block", fontSize: 18, minWidth: 0, flex: 1, lineHeight: 1.2, wordBreak: "break-word" }}>{c.label}</Text>
                   <Text style={{ fontSize: 18, fontWeight: 600, flexShrink: 0 }}>{`${c.minutes} min${c.minutes - c.typical >= 3 ? ` (+${c.minutes - c.typical})` : ""}`}</Text>
                 </div>

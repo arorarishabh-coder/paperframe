@@ -100,3 +100,14 @@ settings · devices · photos · caption_history · portfolio_lots · quotes · 
 - The commute job starts at 5 AM so drive times are there from the start (about 4,650 lookups a month, inside the 4,800 cap).
 - Deviation from the original plan: no calendar block yet (Google Calendar wasn't picked).
 
+## iPhone: sleep + reminders (2026-10-04)
+- `POST /api/apple/ingest` with `Authorization: Bearer <key>` and JSON `{ sleep_raw?, reminders_list?, reminders_raw? }`. Lines are `START|END|STAGE` (ISO 8601 with time; stage as a name or HK number 0–5) and `TITLE|DUE` (split on the last "|"; DUE is ISO with time, a date-only all-day value, or empty). The reply says what was understood, which the shortcut can show.
+- `apple_links` (server-only; sha256 of the 192-bit key; shown once, replaceable). `sleep_nights` (one row per local wake date: asleep, in bed, stage minutes, bedtime and wake). `reminder_lists` (latest snapshot of one list). Owners can read; only the server writes. Disconnecting deletes all three, and so does account deletion (cascade).
+- Sleep maths: Watch stages are preferred over the phone's coarse "Asleep"; overlaps are merged. The main sleep is the latest stretch of 3 h or more (gaps under 2 h join). iPhone-only "In Bed" nights are kept as time in bed. A later sync never replaces a fuller night. Health data is never logged, sent to the AI, or shared.
+- Limits: 60 requests/h per IP, 30 syncs/h per key, 200 KB per sync.
+- Frame: a sleep block on Morning (tonight's night only), and a page `reminders` (fills by height, "and N more"; hidden when empty or more than 3 days stale).
+
+## News categories (2026-10-04)
+- `NEWS_CATEGORIES` (business, world, us, technology, science); every source belongs to one. Settings shows a switch per category over its sources (the `news_prefs` per-source rows are unchanged), and everything downstream filters by enabled sources.
+- The news job keeps 30 stories per category, and fetches and AI-digests only sources that at least one frame owner has on.
+

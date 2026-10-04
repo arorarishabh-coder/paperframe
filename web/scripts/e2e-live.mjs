@@ -83,7 +83,7 @@ try {
   check("quotes for holdings + indices", (qs ?? []).length === 6, (qs ?? []).map((x) => `${x.ticker}=${x.last}`).join(" "));
   const { count: newsCount } = await admin.from("news_items").select("*", { count: "exact", head: true });
   const { count: digested } = await admin.from("news_items").select("*", { count: "exact", head: true }).not("extract", "is", null);
-  check("news ingested (≤40) with AI extracts", (newsCount ?? 0) > 0 && (newsCount ?? 0) <= 40 && (digested ?? 0) >= 3, `${newsCount} stories, ${digested} with extracts`);
+  check("news ingested (≤30 per category × 5) with AI extracts", (newsCount ?? 0) > 0 && (newsCount ?? 0) <= 150 && (digested ?? 0) >= 3, `${newsCount} stories, ${digested} with extracts`);
   const { data: ph } = await admin.from("photos").select("caption, caption_id, subject, panel_path").eq("id", photoId).single();
   check("photo's panel bitmap stored once (QA-63)", /\/panel-(bw|g4)\.png$/.test(ph.panel_path ?? "") && ph.panel_path.startsWith(`${uid}/${photoId}/`));
   check("photo captioned by AI (fits, ≤90 chars)", !!ph.caption && ph.caption.length <= 90, `${ph.subject}: “${ph.caption}”`);

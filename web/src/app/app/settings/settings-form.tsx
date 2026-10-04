@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { NEWS_SOURCES } from "@/lib/news-sources";
+import { NEWS_CATEGORIES, NEWS_SOURCES } from "@/lib/news-sources";
 import { PAGE_LABELS, QUOTE_STYLES, TONES } from "@/lib/settings-options";
 import { findPlaces, saveSettings, type Place, type SettingsInput } from "./actions";
 import ui from "../ui.module.css";
@@ -26,6 +26,16 @@ export function SettingsForm({ initial, timezones }: { initial: SettingsInput; t
   };
   const togglePage = (p: string) => set("pages_enabled", s.pages_enabled.includes(p) ? s.pages_enabled.filter((x) => x !== p) : [...s.pages_enabled, p]);
   const toggleSource = (id: string) => set("news_sources", s.news_sources.includes(id) ? s.news_sources.filter((x) => x !== id) : [...s.news_sources, id]);
+  // A category switch turns all of its sources on or off at once.
+  const sourcesOf = (cat: string) => NEWS_SOURCES.filter((n) => n.category === cat).map((n) => n.id as string);
+  const catState = (cat: string) => {
+    const on = sourcesOf(cat).filter((id) => s.news_sources.includes(id)).length;
+    return on === 0 ? "off" : on === sourcesOf(cat).length ? "on" : "some";
+  };
+  const toggleCategory = (cat: string) => {
+    const ids = sourcesOf(cat);
+    set("news_sources", catState(cat) === "off" ? [...new Set([...s.news_sources, ...ids])] : s.news_sources.filter((x) => !ids.includes(x)));
+  };
 
   function save() {
     setMsg(null);
@@ -165,14 +175,33 @@ export function SettingsForm({ initial, timezones }: { initial: SettingsInput; t
 
       <section className={ui.card} aria-labelledby="news-h">
         <h2 id="news-h" className={ui.cardTitle}>
-          News sources
+          News categories
         </h2>
-        <div className={ui.grid2}>
-          {NEWS_SOURCES.map((n) => (
-            <label key={n.id} className={ui.check}>
-              <input type="checkbox" checked={s.news_sources.includes(n.id)} onChange={() => toggleSource(n.id)} />
-              {n.label}
-            </label>
+        <p className={ui.help}>The Briefing, the Home and Morning top story, and the News tab use only the categories you pick.</p>
+        <div style={{ display: "grid", gap: 16 }}>
+          {NEWS_CATEGORIES.map((c) => (
+            <fieldset key={c.id} style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 8 }}>
+              <label className={ui.check} style={{ fontWeight: 600 }}>
+                <input
+                  type="checkbox"
+                  checked={catState(c.id) !== "off"}
+                  ref={(el) => {
+                    if (el) el.indeterminate = catState(c.id) === "some";
+                  }}
+                  onChange={() => toggleCategory(c.id)}
+                  aria-label={`${c.label} news`}
+                />
+                {c.label}
+              </label>
+              <div className={ui.grid2} style={{ paddingLeft: 28 }}>
+                {NEWS_SOURCES.filter((n) => n.category === c.id).map((n) => (
+                  <label key={n.id} className={ui.check}>
+                    <input type="checkbox" checked={s.news_sources.includes(n.id)} onChange={() => toggleSource(n.id)} />
+                    {n.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
           ))}
         </div>
       </section>

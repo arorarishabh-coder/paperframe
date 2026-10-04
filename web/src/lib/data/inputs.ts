@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { RenderInput } from "@/render";
-import type { Clock, CommuteData, HomeData, MorningData, NewsData, NotesData, Now, PageType, PortfolioData } from "@/render/types";
+import type { Clock, CommuteData, HomeData, MorningData, NewsData, NotesData, Now, PageType, PortfolioData, RemindersData } from "@/render/types";
 import { noteWhen } from "@/lib/notes-text";
 import { NEWS_SOURCES } from "@/lib/news-sources";
 import type { Settings } from "@/lib/settings";
@@ -16,7 +16,7 @@ import { describeWeather } from "@/render/weather-codes";
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r13"; // r13: Morning briefing page
+const RENDER_VERSION = "r14"; // r14: sleep on Morning, Reminders page
 
 /** The morning briefing is on the frame from 5 AM until 9 AM, local time (7.6). */
 const MORNING_FROM = 5;
@@ -279,6 +279,51 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
     items.push({ page: "notes", item_id: "notes", hash: fingerprint({ notes: data.notes, dateKey }), build: async () => ({ type: "notes", data }) });
   }
 
+  // ---------------------------------------------------------------- Apple: sleep + reminders (pushed by the iPhone shortcut)
+  const tz = s.timezone;
+  const localDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
+  const hm = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+  const dur = (m: number) => `${Math.floor(m / 60)} h ${m % 60} m`;
+  const { data: night } = await db.from("sleep_nights").select("*").eq("user_id", uid).eq("night", localDate(new Date())).maybeSingle();
+  const sleep = night
+    ? {
+        asleep: night.asleep_min ? `Slept ${dur(night.asleep_min)}` : `In bed ${dur(night.in_bed_min ?? 0)}`,
+        detail: [
+          night.deep_min != null ? `Deep ${dur(night.deep_min)}` : night.asleep_min && night.in_bed_min ? `In bed ${dur(night.in_bed_min)}` : null,
+          night.rem_min != null ? `REM ${dur(night.rem_min)}` : null,
+          night.bedtime && night.wake_at ? `${hm(night.bedtime)}–${hm(night.wake_at)}` : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      }
+    : null;
+
+  const { data: rl } = await db.from("reminder_lists").select("list_name, items, received_at").eq("user_id", uid).maybeSingle();
+  const listItems = ((rl?.items as { title: string; due: string | null }[] | undefined) ?? []);
+  // A list the phone hasn't refreshed in 3 days is probably out of date: leave it off the frame.
+  if (rl && listItems.length && Date.now() - new Date(rl.received_at as string).getTime() < 3 * 86400e3) {
+    const today = localDate(new Date());
+    const fmtDue = (iso: string | null) => {
+      if (!iso) return null;
+      const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(iso); // an all-day reminder: already a local date
+      const d = new Date(dateOnly ? `${iso}T12:00:00Z` : iso);
+      const day = dateOnly ? iso : localDate(d);
+      const time = dateOnly ? "12:00 AM" : new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(d);
+      const timed = time !== "12:00 AM";
+      if (day < today) return "Overdue";
+      if (day === today) return timed ? `Today ${time}` : "Today";
+      if (d.getTime() - Date.now() < 6 * 86400e3) return new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short" }).format(d) + (timed ? ` ${time}` : "");
+      return new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" }).format(d);
+    };
+    const data: RemindersData = {
+      clock: clockOnly,
+      list: rl.list_name as string,
+      updated: hm(rl.received_at as string),
+      items: listItems.map((i) => ({ title: i.title, due: fmtDue(i.due) })),
+    };
+    items.push({ page: "reminders", item_id: "reminders", hash: fingerprint({ list: data.list, items: data.items, updated: data.updated, dateKey }), build: async () => ({ type: "reminders", data }) });
+  }
+
   // ---------------------------------------------------------------- morning briefing (5–9 AM local)
   if (hour24 >= MORNING_FROM && hour24 < MORNING_TO) {
     const top = list[0];
@@ -290,6 +335,7 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
       commute: rows.map((r) => ({ label: r.label, minutes: r.minutes, typical: r.typical })),
       story: top ? { title: (top.frame_title as string | null) ?? top.title, body: top.extract ?? "" } : null,
       note: newest ? { body: newest.body as string, byline: [newest.author, noteWhen(newest.created_at as string, s.timezone)].filter(Boolean).join(" · ") } : null,
+      sleep,
     };
     items.push({
       page: "morning",

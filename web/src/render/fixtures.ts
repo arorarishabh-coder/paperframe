@@ -123,6 +123,22 @@ export function sampleInputs(): Record<string, RenderInput> {
         ],
         story: { title: "Fed holds rates steady into winter", body: "Policymakers left the benchmark rate unchanged, citing cooling but uneven inflation, and signalled patience." },
         note: { body: "Dinner at 7, leftovers in the fridge", byline: "Mom · 5:12 PM" },
+        sleep: { asleep: "Slept 6 h 48 m", detail: "Deep 1 h 6 m · REM 1 h 24 m · 11:42 PM–7:05 AM" },
+      },
+    },
+    reminders: {
+      type: "reminders",
+      data: {
+        clock,
+        list: "Groceries",
+        updated: "7:05 AM",
+        items: [
+          { title: "Milk", due: null },
+          { title: "Eggs", due: null },
+          { title: "Call the plumber about the upstairs sink", due: "Today 5 PM" },
+          { title: "Birthday card for Ava", due: "Tue" },
+          { title: "Coffee beans", due: null },
+        ],
       },
     },
     commute: {
@@ -241,9 +257,19 @@ export function stressInputs(): Record<string, RenderInput> {
         })),
       },
     },
+    "stress-reminders-many": {
+      type: "reminders",
+      data: {
+        clock,
+        list: "Family chores and errands list",
+        updated: "10:58 PM",
+        items: Array.from({ length: 17 }, (_, i) => ({ title: i % 3 ? `Errand number ${i + 1}` : "Pick up the dry cleaning before the store closes at six tonight", due: i % 4 ? null : "Today 5 PM" })),
+      },
+    },
+    "stress-reminders-empty": { type: "reminders", data: { clock, list: "Groceries", updated: "7:05 AM", items: [] } },
     "stress-morning-sparse": {
       type: "morning",
-      data: { clock, weather: null, outlook: null, commute: [], story: { title: "Wildfire Moves Toward Homes Near Highway W", body: "Wardens warned on Monday that dry winds would push the WWII-era blaze toward mountain homes and ordered more crews in by nightfall." }, note: null },
+      data: { sleep: null, clock, weather: null, outlook: null, commute: [], story: { title: "Wildfire Moves Toward Homes Near Highway W", body: "Wardens warned on Monday that dry winds would push the WWII-era blaze toward mountain homes and ordered more crews in by nightfall." }, note: null },
     },
     "stress-morning-full": {
       type: "morning",
@@ -257,6 +283,7 @@ export function stressInputs(): Record<string, RenderInput> {
           { label: "Soccer practice", minutes: 17, typical: 16 },
         ],
         story: { title: "Wildfire Moves Toward Homes Near Highway W", body: "Wardens warned on Monday that dry winds would push the WWII-era blaze toward mountain homes and ordered more crews in by nightfall." },
+        sleep: { asleep: "Slept 11 h 58 m", detail: "Deep 2 h 46 m · REM 3 h 12 m · 10:02 PM–10:08 AM" },
         // Worst case: a 140-character note and a 30-character author.
         note: { body: "Plumber comes Thursday between 8 and noon. Someone please be home to let him in and show him the leaky upstairs bathroom sink, thanks!!", byline: "Grandma Margaret Wilkinson-Wu · 10:15 PM" },
       },

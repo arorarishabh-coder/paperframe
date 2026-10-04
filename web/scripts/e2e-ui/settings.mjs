@@ -93,19 +93,35 @@ try {
   const { data: s } = await admin.from("settings").select("*").eq("user_id", uid).single();
   check("DB: city + coordinates + timezone", s.city === firstPlace && s.lat && s.lon && s.timezone === "America/Chicago", `${s.city} | ${s.lat},${s.lon} | ${s.timezone}`);
   check("DB: units metric", s.units === "metric");
-  check("DB: photos moved above weather", s.page_order.join(",") === "morning,home,photos,weather,portfolio,news,notes,commute", s.page_order.join(","));
+  check("DB: photos moved above weather", s.page_order.join(",") === "morning,home,photos,weather,portfolio,news,notes,commute,reminders", s.page_order.join(","));
   check("DB: Briefing disabled", !s.pages_enabled.includes("news"));
   check("DB: photo interval 5 min", s.photo_interval_sec === 300);
   check("DB: quiet hours 22:00–06:30", s.quiet_start?.startsWith("22:00") && s.quiet_end?.startsWith("06:30"));
   check("DB: tone calm", s.ai_tone === "calm");
   const { data: prefs } = await admin.from("news_prefs").select("source, enabled").eq("user_id", uid);
-  check("DB: TechCrunch off, the other 4 on", prefs.length === 5 && prefs.find((x) => x.source === "techcrunch")?.enabled === false && prefs.filter((x) => x.enabled).length === 4);
+  check("DB: TechCrunch off, the other sources on", prefs.length === 12 && prefs.find((x) => x.source === "techcrunch")?.enabled === false && prefs.filter((x) => x.enabled).length === 11, JSON.stringify(prefs.filter((x) => !x.enabled)));
 
   const m = await (await fetch(BASE + "/api/device/sync", { headers: { Authorization: `Bearer ${deviceToken}` } })).json();
   // Only pages with content are sent; those that are must follow the new order, without the Briefing.
   const sent = m.pages.map((x) => x.type);
   const order = ["home", "photos", "weather", "portfolio"];
   check("frame sync: configured order, Briefing skipped", !sent.includes("news") && sent.every((t, i) => i === 0 || order.indexOf(t) > order.indexOf(sent[i - 1])), sent.join(","));
+
+  // Categories: business only (user request 2026-10-04).
+  await p.locator("section", { has: p.getByRole("heading", { name: "News categories" }) }).screenshot({ path: SHOTS + "settings-news.png" });
+  for (const c of ["World", "US", "Technology", "Science"]) {
+    const box = p.getByRole("checkbox", { name: `${c} news` });
+    if (await box.isChecked()) await box.click();
+  }
+  await p.getByRole("button", { name: "Save settings" }).click();
+  let onNow = [];
+  for (let i = 0; i < 20; i++) {
+    const { data: prefs2 } = await admin.from("news_prefs").select("source, enabled").eq("user_id", uid);
+    onNow = prefs2.filter((x) => x.enabled).map((x) => x.source).sort();
+    if (onNow.length === 5) break;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  check("categories: Business only → only the 5 business sources on", onNow.join(",") === "bbc-business,cnbc-business,guardian-business,marketwatch,npr-business", onNow.join(","));
   check(
     "frame sync: quiet hours, time zone, photo interval",
     m.config.quiet_hours?.start === "22:00" && m.config.timezone === "America/Chicago",
@@ -170,7 +186,7 @@ try {
   if (friendId) await admin.auth.admin.deleteUser(friendId).catch(() => {});
   await admin.from("allowed_emails").delete().in("email", [FRIEND, email]); // the test admin is auto-added as an owner
   await admin.auth.admin.deleteUser(uid).catch(() => {});
-  for (const page of ["morning", "home", "weather", "photos", "portfolio", "news", "notes", "commute"]) {
+  for (const page of ["morning", "home", "weather", "photos", "portfolio", "news", "notes", "commute", "reminders"]) {
     const { data } = await admin.storage.from("renders").list(`${uid}/${page}`);
     if (data?.length) await admin.storage.from("renders").remove(data.map((f) => `${uid}/${page}/${f.name}`));
   }

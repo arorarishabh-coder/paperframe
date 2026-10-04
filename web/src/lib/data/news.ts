@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { digestStory, fitWhole, FRAME_EXTRACT_MAX, FRAME_TITLE_MAX } from "./ai";
 import { safeFetch } from "./safe-fetch";
 
-const KEEP = 40; // PRD §8
+const KEEP = 30; // per category (PRD §8 kept 40 overall; categories, 2026-10-04)
 const UA = { "User-Agent": "Mozilla/5.0 (Paperframe e-ink frame; personal use)" };
 
 type FeedItem = { url: string; source: string; section: string; title: string; description: string; image: string | null; published_at: string | null };
@@ -107,14 +107,32 @@ async function articleText(url: string): Promise<string> {
 }
 
 /**
- * Ingest all feeds, de-duplicate, keep the newest 40, and write AI digests for new stories
- * (at most `maxDigests` per run, to bound cost and run time).
+ * Sources at least one frame owner reads (a source is on unless they switched it off). Feeds nobody
+ * reads are neither fetched nor sent to the AI.
+ */
+async function sourcesInUse(): Promise<Set<string>> {
+  const db = createAdminClient();
+  const { data: frames } = await db.from("devices").select("user_id").not("user_id", "is", null);
+  const owners = [...new Set((frames ?? []).map((f) => f.user_id as string))];
+  if (!owners.length) return new Set(NEWS_SOURCES.map((n) => n.id));
+  const { data: prefs } = await db.from("news_prefs").select("user_id, source, enabled").in("user_id", owners);
+  const off = new Map<string, Set<string>>();
+  for (const p of prefs ?? []) if (!p.enabled) (off.get(p.user_id) ?? off.set(p.user_id, new Set()).get(p.user_id)!).add(p.source);
+  return new Set(NEWS_SOURCES.filter((n) => owners.some((u) => !off.get(u)?.has(n.id))).map((n) => n.id));
+}
+
+const categoryOf = new Map<string, string>(NEWS_SOURCES.map((n) => [n.id, n.category]));
+
+/**
+ * Ingest the feeds people read, de-duplicate, keep the newest 30 per category, and write AI digests
+ * for new stories (at most `maxDigests` per run, to bound cost and run time).
  */
 export async function refreshNews(maxDigests = 12): Promise<{ fetched: number; added: number; digested: number; errors: string[] }> {
   const db = createAdminClient();
   const errors: string[] = [];
   const all: FeedItem[] = [];
-  for (const src of NEWS_SOURCES) {
+  const inUse = await sourcesInUse();
+  for (const src of NEWS_SOURCES.filter((n) => inUse.has(n.id))) {
     try {
       all.push(...(await fetchFeed(src)));
     } catch (e) {
@@ -122,18 +140,28 @@ export async function refreshNews(maxDigests = 12): Promise<{ fetched: number; a
     }
   }
 
-  const { data: existing } = await db.from("news_items").select("url, title, published_at");
+  const { data: existing } = await db.from("news_items").select("url, title, published_at, source");
   const known = existing ?? [];
-  // Once we hold 40, a story older than the oldest kept one would be deleted straight away: skip it.
-  const floor = known.length >= KEEP ? known.map((k) => k.published_at ?? "").sort()[0] : "";
+  // Once a category holds 30, a story older than its oldest kept one would be deleted straight away: skip it.
+  const floors = new Map<string, string>();
+  for (const cat of new Set(categoryOf.values())) {
+    const dates = known.filter((k) => categoryOf.get(k.source) === cat).map((k) => k.published_at ?? "").sort();
+    if (dates.length >= KEEP) floors.set(cat, dates[dates.length - KEEP]);
+  }
   const fresh: FeedItem[] = [];
   for (const item of all.sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? ""))) {
+    const floor = floors.get(categoryOf.get(item.source) ?? "");
     if (floor && (item.published_at ?? "") <= floor) continue;
     if (known.some((k) => k.url === item.url || similar(k.title, item.title))) continue;
     if (fresh.some((f) => f.url === item.url || similar(f.title, item.title))) continue;
     fresh.push(item);
   }
-  const toAdd = fresh.slice(0, KEEP);
+  const perCat = new Map<string, number>();
+  const toAdd = fresh.filter((f) => {
+    const c = categoryOf.get(f.source) ?? "";
+    perCat.set(c, (perCat.get(c) ?? 0) + 1);
+    return (perCat.get(c) ?? 0) <= KEEP;
+  });
   if (toAdd.length) {
     const { error } = await db.from("news_items").insert(
       toAdd.map((i) => ({ url: i.url, source: i.source, section: i.section, title: i.title, feed_description: i.description, extract: null, image_url: i.image, published_at: i.published_at })),
@@ -141,9 +169,15 @@ export async function refreshNews(maxDigests = 12): Promise<{ fetched: number; a
     if (error) errors.push(`insert: ${error.message}`);
   }
 
-  // Keep only the newest 40 overall (and their cached summaries).
-  const { data: ordered } = await db.from("news_items").select("id, url").order("published_at", { ascending: false, nullsFirst: false });
-  const drop = (ordered ?? []).slice(KEEP);
+  // Keep only the newest 30 per category (and their cached summaries); stories from retired sources go.
+  const { data: ordered } = await db.from("news_items").select("id, url, source").order("published_at", { ascending: false, nullsFirst: false });
+  const seen = new Map<string, number>();
+  const drop = (ordered ?? []).filter((r) => {
+    const c = categoryOf.get(r.source);
+    if (!c) return true;
+    seen.set(c, (seen.get(c) ?? 0) + 1);
+    return (seen.get(c) ?? 0) > KEEP;
+  });
   if (drop.length) {
     await db.from("news_items").delete().in("id", drop.map((d) => d.id));
     await db.from("ai_cache").delete().in("key", drop.map((d) => `news:${d.url}`));
@@ -154,6 +188,7 @@ export async function refreshNews(maxDigests = 12): Promise<{ fetched: number; a
     .from("news_items")
     .select("id, url, title, feed_description")
     .or("extract.is.null,frame_title.is.null")
+    .in("source", [...inUse])
     .order("published_at", { ascending: false, nullsFirst: false })
     .limit(maxDigests);
   let digested = 0;
