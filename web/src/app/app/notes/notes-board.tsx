@@ -1,25 +1,41 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { AUTHOR_MAX, NOTE_LIFETIMES, NOTE_MAX } from "@/lib/notes-text";
-import { addNote, makeFamilyLink, removeNote, turnOffFamilyLink } from "./actions";
+import { addNote, deleteNote, makeFamilyLink, removeNote, saveNote, showAgain, turnOffFamilyLink } from "./actions";
+import { DoodlePad, ModeSwitch, type DoodlePadHandle } from "../doodle-pad";
 import ui from "../ui.module.css";
 
-export type NoteRow = { id: string; body: string; author: string | null; viaLink: boolean; when: string; expires: string | null };
+export type NoteRow = {
+  id: string;
+  body: string;
+  author: string | null;
+  viaLink: boolean;
+  when: string;
+  expires: string | null;
+  saved: boolean;
+  doodle: string | null; // signed preview URL
+  hasDoodle: boolean;
+};
 
-export function NotesBoard({ notes, defaultAuthor, hasLink }: { notes: NoteRow[]; defaultAuthor: string; hasLink: boolean }) {
+export function NotesBoard({ notes, history, defaultAuthor, hasLink }: { notes: NoteRow[]; history: NoteRow[]; defaultAuthor: string; hasLink: boolean }) {
+  const [mode, setMode] = useState<"write" | "draw">("write");
   const [body, setBody] = useState("");
   const [author, setAuthor] = useState(defaultAuthor);
   const [lifetime, setLifetime] = useState<string>("1w");
+  const [blank, setBlank] = useState(true);
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
   const [pending, start] = useTransition();
+  const pad = useRef<DoodlePadHandle>(null);
+  const drawing = mode === "draw";
 
   function post(e: React.FormEvent) {
     e.preventDefault();
     start(async () => {
-      const r = await addNote({ body, author, lifetime });
+      const r = await addNote({ body, author, lifetime, doodle: drawing ? pad.current?.png() : null });
       if (r.error) return setMsg({ error: r.error });
       setBody("");
+      pad.current?.clear();
       setMsg({ ok: "Posted. Your frame shows it within a minute." });
     });
   }
@@ -27,15 +43,31 @@ export function NotesBoard({ notes, defaultAuthor, hasLink }: { notes: NoteRow[]
   return (
     <>
       <section className={ui.card} aria-labelledby="new-note-h">
-        <h2 className={ui.cardTitle} id="new-note-h">
-          New note
-        </h2>
+        <div className={ui.cardHead}>
+          <h2 className={ui.cardTitle} id="new-note-h">
+            New note
+          </h2>
+          <ModeSwitch mode={mode} setMode={setMode} />
+        </div>
         <form onSubmit={post} style={{ display: "grid", gap: 14 }}>
+          <div hidden={!drawing}>
+            <DoodlePad ref={pad} onChange={setBlank} />
+          </div>
           <div className={ui.field}>
             <label className={ui.fieldLabel} htmlFor="note-body">
-              Note
+              {drawing ? "Caption (optional)" : "Note"}
             </label>
-            <textarea id="note-body" className={ui.textarea} value={body} maxLength={NOTE_MAX} onChange={(e) => setBody(e.target.value)} placeholder="Dinner at 7, leftovers in the fridge" aria-describedby="note-count" required />
+            <textarea
+              id="note-body"
+              className={ui.textarea}
+              value={body}
+              maxLength={NOTE_MAX}
+              onChange={(e) => setBody(e.target.value)}
+              placeholder={drawing ? "Happy birthday!" : "Dinner at 7, leftovers in the fridge"}
+              aria-describedby="note-count"
+              required={!drawing}
+              rows={drawing ? 2 : undefined}
+            />
             <span id="note-count" className={ui.fine}>
               {body.length}/{NOTE_MAX} · emoji aren&apos;t shown on the frame
             </span>
@@ -57,7 +89,7 @@ export function NotesBoard({ notes, defaultAuthor, hasLink }: { notes: NoteRow[]
             </label>
           </div>
           <div className={ui.row}>
-            <button type="submit" className={ui.btn} disabled={pending || !body.trim()}>
+            <button type="submit" className={ui.btn} disabled={pending || (drawing ? blank && !body.trim() : !body.trim())}>
               {pending ? "Posting…" : "Post to frame"}
             </button>
             {msg?.ok ? (
@@ -89,7 +121,39 @@ export function NotesBoard({ notes, defaultAuthor, hasLink }: { notes: NoteRow[]
         )}
       </section>
 
+      <section className={ui.card} aria-labelledby="history-h">
+        <h2 className={ui.cardTitle} id="history-h">
+          History
+        </h2>
+        <p className={ui.help}>Notes and drawings that have left the frame. Saved ones are kept for good; the rest for 90 days.</p>
+        {history.length ? (
+          <ul className={ui.list} aria-label="Past notes">
+            {history.map((n) => (
+              <PastItem key={n.id} note={n} />
+            ))}
+          </ul>
+        ) : (
+          <p className={ui.fine}>Nothing here yet.</p>
+        )}
+      </section>
+
       <FamilyLink hasLink={hasLink} />
+    </>
+  );
+}
+
+function NoteBody({ note }: { note: NoteRow }) {
+  return (
+    <>
+      {note.hasDoodle ? (
+        note.doodle ? (
+          // eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL
+          <img src={note.doodle} alt={`Drawing${note.author ? ` from ${note.author}` : ""}`} width={250} height={150} style={{ width: "100%", maxWidth: 250, height: "auto", border: "1px solid var(--rule)", borderRadius: 4, background: "#fff" }} />
+        ) : (
+          <span className={ui.fine}>(drawing)</span>
+        )
+      ) : null}
+      {note.body ? <span style={{ overflowWrap: "anywhere" }}>{note.body}</span> : null}
     </>
   );
 }
@@ -97,10 +161,11 @@ export function NotesBoard({ notes, defaultAuthor, hasLink }: { notes: NoteRow[]
 function NoteItem({ note, shown }: { note: NoteRow; shown: boolean }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const label = note.body || "drawing";
   return (
     <li className={ui.listRow}>
       <div style={{ display: "grid", gap: 4, minWidth: 0, flex: 1 }}>
-        <span style={{ overflowWrap: "anywhere" }}>{note.body}</span>
+        <NoteBody note={note} />
         <span className={ui.fine}>
           {[note.author, note.when, note.viaLink ? "via family link" : null, note.expires ? `until ${note.expires}` : null, shown ? null : "not shown (older than the newest four)"]
             .filter(Boolean)
@@ -122,10 +187,53 @@ function NoteItem({ note, shown }: { note: NoteRow; shown: boolean }) {
             if (r.error) setError(r.error);
           })
         }
-        aria-label={`Remove note: ${note.body}`}
+        aria-label={`Remove note: ${label}`}
       >
         {pending ? "Removing…" : "Remove"}
       </button>
+    </li>
+  );
+}
+
+function PastItem({ note }: { note: NoteRow }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const label = note.body || "drawing";
+  const run = (fn: () => Promise<{ error?: string }>) =>
+    start(async () => {
+      const r = await fn();
+      if (r.error) setError(r.error);
+    });
+  return (
+    <li className={ui.listRow}>
+      <div style={{ display: "grid", gap: 4, minWidth: 0, flex: 1 }}>
+        <NoteBody note={note} />
+        <span className={ui.fine}>{[note.author, note.when, note.saved ? "saved" : null].filter(Boolean).join(" · ")}</span>
+        {error ? (
+          <span className={ui.error} role="alert">
+            {error}
+          </span>
+        ) : null}
+      </div>
+      <div className={ui.row} style={{ justifyContent: "flex-end" }}>
+        <button type="button" className={ui.btnSmall} disabled={pending} aria-pressed={note.saved} onClick={() => run(() => saveNote(note.id, !note.saved))} aria-label={`${note.saved ? "Unsave" : "Save"} note: ${label}`}>
+          {note.saved ? "Saved" : "Save"}
+        </button>
+        <button type="button" className={ui.btnSmall} disabled={pending} onClick={() => run(() => showAgain(note.id))} aria-label={`Show again: ${label}`}>
+          Show again
+        </button>
+        <button
+          type="button"
+          className={ui.btnSmall}
+          disabled={pending}
+          onClick={() => {
+            if (confirm("Delete this note for good?")) run(() => deleteNote(note.id));
+          }}
+          aria-label={`Delete note: ${label}`}
+        >
+          Delete
+        </button>
+      </div>
     </li>
   );
 }

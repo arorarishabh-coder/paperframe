@@ -1,4 +1,4 @@
-export type PageType = "morning" | "home" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders";
+export type PageType = "morning" | "agenda" | "home" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders";
 
 export type WeatherIcon = "clear" | "clear-night" | "partly" | "cloudy" | "fog" | "drizzle" | "rain" | "snow" | "storm";
 
@@ -64,6 +64,12 @@ export type MorningData = {
   story: { title: string; body: string } | null;
   note: { body: string; byline: string } | null;
   sleep: { asleep: string; detail: string } | null; // last night, from the iPhone shortcut
+  today: { time: string; title: string }[]; // today's calendar events, height-fitted on the page; time "All day", "9:00 AM" or "Until 5:00 PM"
+};
+
+export type AgendaData = {
+  clock: Clock;
+  days: { label: string; events: { time: string; title: string; location: string | null }[] }[]; // "Today", "Tomorrow", "Wednesday"…
 };
 
 export type RemindersData = {
@@ -82,7 +88,7 @@ export type CommuteData = {
 
 export type NotesData = {
   clock: Clock;
-  notes: { body: string; byline: string }[]; // newest first, up to 4; byline e.g. "Mom · 9:41 PM"
+  notes: { body: string; byline: string; doodle?: string }[]; // newest first, up to 4; byline e.g. "Mom · 9:41 PM"; doodle = PNG data URI (body may be "")
 };
 
 export type NewsData = {

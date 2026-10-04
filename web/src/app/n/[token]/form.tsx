@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { AUTHOR_MAX, FAMILY_LIFETIMES, NOTE_MAX } from "@/lib/notes-text";
 import { postViaLink } from "./actions";
+import { DoodlePad, ModeSwitch, type DoodlePadHandle } from "../../app/doodle-pad";
 import ui from "../../app/ui.module.css";
 
 const NAME_KEY = "paperframe-note-name";
@@ -13,6 +14,10 @@ export function FamilyNoteForm({ token }: { token: string }) {
   const [lifetime, setLifetime] = useState<string>("1d");
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
   const [pending, start] = useTransition();
+  const [mode, setMode] = useState<"write" | "draw">("write");
+  const [blank, setBlank] = useState(true);
+  const pad = useRef<DoodlePadHandle>(null);
+  const drawing = mode === "draw";
 
   useEffect(() => {
     try {
@@ -23,12 +28,13 @@ export function FamilyNoteForm({ token }: { token: string }) {
   function send(e: React.FormEvent) {
     e.preventDefault();
     start(async () => {
-      const r = await postViaLink({ token, body, author, lifetime });
+      const r = await postViaLink({ token, body, author, lifetime, doodle: drawing ? pad.current?.png() : null });
       if (r.error) return setMsg({ error: r.error });
       try {
         localStorage.setItem(NAME_KEY, author);
       } catch {}
       setBody("");
+      pad.current?.clear();
       setMsg({ ok: "Sent! It shows on the frame within a minute." });
     });
   }
@@ -39,11 +45,15 @@ export function FamilyNoteForm({ token }: { token: string }) {
         <span className={ui.fieldLabel}>Your name</span>
         <input className={ui.input} value={author} maxLength={AUTHOR_MAX} onChange={(e) => setAuthor(e.target.value)} placeholder="Grandma" required autoComplete="nickname" />
       </label>
+      <ModeSwitch mode={mode} setMode={setMode} />
+      <div hidden={!drawing}>
+        <DoodlePad ref={pad} onChange={setBlank} />
+      </div>
       <div className={ui.field}>
         <label className={ui.fieldLabel} htmlFor="family-note">
-          Note
+          {drawing ? "Caption (optional)" : "Note"}
         </label>
-        <textarea id="family-note" className={ui.textarea} value={body} maxLength={NOTE_MAX} onChange={(e) => setBody(e.target.value)} placeholder="See you Sunday at 6!" aria-describedby="family-note-count" required />
+        <textarea id="family-note" className={ui.textarea} value={body} maxLength={NOTE_MAX} onChange={(e) => setBody(e.target.value)} placeholder="See you Sunday at 6!" aria-describedby="family-note-count" required={!drawing} rows={drawing ? 2 : undefined} />
         <span id="family-note-count" className={ui.fine}>
           {body.length}/{NOTE_MAX} · emoji aren&apos;t shown on the frame
         </span>
@@ -59,7 +69,7 @@ export function FamilyNoteForm({ token }: { token: string }) {
         </select>
       </label>
       <div className={ui.row}>
-        <button type="submit" className={ui.btn} disabled={pending || !body.trim() || !author.trim()}>
+        <button type="submit" className={ui.btn} disabled={pending || !author.trim() || (drawing ? blank && !body.trim() : !body.trim())}>
           {pending ? "Sending…" : "Send note"}
         </button>
         {msg?.ok ? (

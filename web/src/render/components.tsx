@@ -2,6 +2,54 @@ import type { CSSProperties, ReactNode } from "react";
 import { SERIF } from "./fonts";
 import type { WeatherIcon } from "./types";
 
+/** Lines a greedy word-wrap needs at about `perLine` characters per line (for height-based fitting). */
+/**
+ * Width in "average lowercase letters" for Literata: capitals and m/w are wider, i/l/t and
+ * punctuation narrower. Lets the char-count estimates below hold for ALL-CAPS and wide text too.
+ */
+const SPACE = 0.55;
+function charWidth(c: string) {
+  if (/[mwMW@%]/.test(c)) return 1.6;
+  if (/[A-Z]/.test(c)) return 1.35;
+  if (/[0-9]/.test(c)) return 1.1;
+  if (/[iljtfr.,;:'!|()\-]/.test(c)) return 0.6;
+  return 1;
+}
+export function textWidth(s: string) {
+  let w = 0;
+  for (const c of s) w += charWidth(c);
+  return w;
+}
+
+export function wrapLines(text: string, perLine: number) {
+  let lines = 1;
+  let used = 0;
+  for (const w of text.split(/\s+/).filter(Boolean)) {
+    const len = textWidth(w);
+    const need = used ? used + SPACE + len : len;
+    if (need <= perLine) used = need;
+    else {
+      lines += used ? 1 : 0;
+      used = len;
+      while (used > perLine) {
+        lines++;
+        used -= perLine;
+      }
+    }
+  }
+  return lines;
+}
+
+/** Whole words that fit in `maxLines` lines of about `perLine` characters (no "…": the user dislikes it). */
+export function fitWords(text: string, perLine: number, maxLines: number) {
+  if (wrapLines(text, perLine) <= maxLines) return text;
+  const words = text.split(/\s+/).filter(Boolean);
+  while (words.length > 1 && wrapLines(words.join(" "), perLine) > maxLines) words.pop();
+  // One word longer than the space (a URL as a title): keep what fits; the Text hard-breaks it.
+  while (words[0] && words.length === 1 && wrapLines(words[0], perLine) > maxLines) words[0] = words[0].slice(0, -1);
+  return words.join(" ").replace(/[,;:\-–—]+$/, "");
+}
+
 export const INK = "#000000";
 export const PAPER = "#ffffff";
 /** Design hairline (1.5px at 1600 wide) → 1px on the 800px panel. */

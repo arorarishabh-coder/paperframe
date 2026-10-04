@@ -5,7 +5,7 @@ import { Resvg } from "@resvg/resvg-js";
 import { getFonts } from "./fonts";
 import { pngDataUri, prepareImage, toPanelLevels } from "./dither";
 import { DEFAULT_PROFILE, type PanelProfile } from "./profile";
-import type { CommuteData, HomeData, MorningData, NewsData, NotesData, PhotoData, PortfolioData, RemindersData, WeatherData } from "./types";
+import type { AgendaData, CommuteData, HomeData, MorningData, NewsData, NotesData, PhotoData, PortfolioData, RemindersData, WeatherData } from "./types";
 import { HomePage } from "./pages/home";
 import { WeatherPage } from "./pages/weather";
 import { PhotoPage, photoBox } from "./pages/photo";
@@ -15,6 +15,7 @@ import { NotesPage } from "./pages/notes";
 import { CommutePage } from "./pages/commute";
 import { MorningPage } from "./pages/morning";
 import { RemindersPage } from "./pages/reminders";
+import { AgendaPage } from "./pages/agenda";
 import overlaysJson from "./overlays.json";
 
 export type Overlay = { kind: "clock"; box: number[]; baseline: number; size: number; [k: string]: unknown };
@@ -33,7 +34,8 @@ export type RenderInput =
   | { type: "notes"; data: NotesData }
   | { type: "commute"; data: CommuteData }
   | { type: "morning"; data: MorningData }
-  | { type: "reminders"; data: RemindersData };
+  | { type: "reminders"; data: RemindersData }
+  | { type: "agenda"; data: AgendaData };
 
 export type RenderedPage = { png: Buffer; etag: string };
 
@@ -77,6 +79,8 @@ async function buildElement(input: RenderInput, profile: PanelProfile): Promise<
       return <MorningPage data={input.data} profile={profile} />;
     case "reminders":
       return <RemindersPage data={input.data} profile={profile} />;
+    case "agenda":
+      return <AgendaPage data={input.data} profile={profile} />;
   }
 }
 

@@ -54,6 +54,20 @@ const waitFor = async (fn, ms = 30000) => {
   }
   return null;
 };
+
+// Draws a few strokes on the drawing pad like a finger would.
+async function scribble(page) {
+  const box = await page.getByRole("img", { name: /Drawing pad/ }).boundingBox();
+  const at = (fx, fy) => [box.x + box.width * fx, box.y + box.height * fy];
+  for (const stroke of [[[0.2, 0.3], [0.35, 0.7], [0.5, 0.3]], [[0.6, 0.3], [0.6, 0.7]], [[0.7, 0.5], [0.85, 0.5]]]) {
+    await page.mouse.move(...at(...stroke[0]));
+    await page.mouse.down();
+    for (const pt of stroke.slice(1)) await page.mouse.move(...at(...pt), { steps: 8 });
+    await page.mouse.up();
+  }
+}
+const tick = async (force, uid) =>
+  fetch(`${BASE}/api/jobs/tick?${new URLSearchParams({ force, user: uid })}`, { method: "POST", headers: { Authorization: `Bearer ${env.CRON_SECRET}` } }).then((r) => r.json());
 try {
   const owner = await user("owner");
   const reg = await (await fetch(BASE + "/api/device/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hw_id: `notes-test-${stamp}`, agent_version: "0.1.0" }) })).json();
@@ -102,8 +116,23 @@ try {
   const { data: n2 } = await admin.from("notes").select("body, author, via_link").eq("user_id", owner.id).eq("via_link", true);
   check("family note lands on the owner's frame", n2?.length === 1 && n2[0].author === "Grandma" && n2[0].body === "See you Sunday at 6!", JSON.stringify(n2));
   check("family page: no horizontal overflow on a phone", (await fp.evaluate(() => document.documentElement.scrollWidth - innerWidth)) === 0);
+  await fp.getByRole("button", { name: "Draw", exact: true }).click();
+  await scribble(fp);
+  const posted = fp.waitForResponse((r) => r.request().method() === "POST");
+  await fp.getByRole("button", { name: "Send note" }).click();
+  await posted;
+  await fp.getByRole("button", { name: "Send note" }).waitFor();
+  const famErr = (await fp.getByRole("alert").count()) ? await fp.getByRole("alert").first().innerText() : "";
+  const { data: famDoodle } = await admin.from("notes").select("body, doodle_path").eq("user_id", owner.id).not("doodle_path", "is", null);
+  check("family member can send a drawing (no caption needed)", famDoodle?.length === 1 && famDoodle[0].body === "" && famDoodle[0].doodle_path.startsWith(`${owner.id}/doodles/`), JSON.stringify(famDoodle) + famErr);
+  if (famDoodle?.[0]) {
+    const { data: file } = await admin.storage.from("photos").download(famDoodle[0].doodle_path);
+    const png = file ? Buffer.from(await file.arrayBuffer()) : Buffer.alloc(0);
+    check("drawing stored as a 750x450 PNG", png.length > 100 && png.readUInt32BE(16) === 750 && png.readUInt32BE(20) === 450, `${png.length} B`);
+  }
   await fp.screenshot({ path: SHOTS + "notes-family-mobile.png", fullPage: true });
 
+  await fp.getByRole("button", { name: "Write", exact: true }).click();
   const bad = await fam.newPage();
   await bad.goto(BASE + "/n/not-a-real-link-xxxxxxxxxxxx", { waitUntil: "networkidle" });
   check("an unknown link is refused", (await bad.getByText("This link no longer works").count()) === 1 && (await bad.getByRole("button", { name: "Send note" }).count()) === 0);
@@ -122,12 +151,51 @@ try {
   check("a turned-off link stops working", (await fp.getByText("This link no longer works").count()) === 1);
   await fam.close();
 
-  // ---------- remove
+  // ---------- draw from the app
   await p.reload({ waitUntil: "networkidle" });
+  await p.getByRole("button", { name: "Draw", exact: true }).click();
+  await scribble(p);
+  await p.getByLabel("Caption (optional)").fill("Love you");
+  await p.getByRole("button", { name: "Post to frame" }).click();
+  await p.getByRole("status").waitFor();
+  const { data: mine } = await admin.from("notes").select("id, body, doodle_path").eq("user_id", owner.id).eq("body", "Love you");
+  check("owner posts a drawing with a caption", mine?.length === 1 && !!mine[0].doodle_path, JSON.stringify(mine));
+  await tick("render", owner.id);
+  const sync = await (await fetch(BASE + "/api/device/sync", { headers: { Authorization: `Bearer ${reg.device_token}` } })).json();
+  const notesPage = (sync.pages ?? []).find((x) => x.type === "notes");
+  if (notesPage?.items?.[0]) {
+    const img = Buffer.from(await (await fetch(`${BASE}${notesPage.items[0].image_url}`, { headers: { Authorization: `Bearer ${reg.device_token}` } })).arrayBuffer());
+    fs.writeFileSync(SHOTS + "notes-frame-drawings.png", img);
+    check("Notes bitmap downloads (800x480)", img.length > 1000 && img.readUInt32BE(16) === 800 && img.readUInt32BE(20) === 480);
+  }
+  check("the frame gets a Notes page with the drawings", !!notesPage, (sync.pages ?? []).map((x) => x.type).join(","));
+  await p.reload({ waitUntil: "networkidle" });
+  check("drawings show as images in the app", (await p.getByRole("img", { name: /^Drawing/ }).count()) >= 2);
+
+  // ---------- remove → history → save / show again / delete
   await p.getByRole("button", { name: "Remove note: See you Sunday at 6!" }).click();
-  await waitFor(async () => (await admin.from("notes").select("id").eq("user_id", owner.id).eq("via_link", true)).data?.length === 0, 10000);
-  const { data: n3 } = await admin.from("notes").select("body").eq("user_id", owner.id);
-  check("a note can be removed", n3?.length === 1, JSON.stringify(n3));
+  await waitFor(async () => !!(await admin.from("notes").select("removed_at").eq("user_id", owner.id).eq("body", "See you Sunday at 6!").single()).data?.removed_at, 10000);
+  await p.reload({ waitUntil: "networkidle" });
+  const history = p.getByRole("list", { name: "Past notes" });
+  check("a removed note moves to History", (await history.getByText("See you Sunday at 6!").count()) === 1);
+  await history.getByRole("button", { name: "Save note: See you Sunday at 6!" }).click();
+  await waitFor(async () => (await admin.from("notes").select("saved").eq("user_id", owner.id).eq("body", "See you Sunday at 6!").single()).data?.saved === true, 10000);
+  check("a past note can be saved", true);
+  await p.reload({ waitUntil: "networkidle" });
+  await p.getByRole("list", { name: "Past notes" }).getByRole("button", { name: "Show again: See you Sunday at 6!" }).click();
+  const back = await waitFor(async () => {
+    const r = (await admin.from("notes").select("removed_at, expires_at").eq("user_id", owner.id).eq("body", "See you Sunday at 6!").single()).data;
+    return r && !r.removed_at && r.expires_at ? r : null;
+  }, 10000);
+  check("Show again puts it back on the frame for a day", !!back && Math.abs(new Date(back.expires_at).getTime() - Date.now() - 86400e3) < 600e3);
+  await p.reload({ waitUntil: "networkidle" });
+  await p.getByRole("button", { name: "Remove note: Love you" }).click();
+  await waitFor(async () => !!(await admin.from("notes").select("removed_at").eq("id", mine[0].id).single()).data?.removed_at, 10000);
+  await p.reload({ waitUntil: "networkidle" });
+  await p.getByRole("list", { name: "Past notes" }).getByRole("button", { name: "Delete note: Love you" }).click();
+  await waitFor(async () => !(await admin.from("notes").select("id").eq("id", mine[0].id).maybeSingle()).data, 10000);
+  const { data: left } = await admin.storage.from("photos").list(`${owner.id}/doodles`);
+  check("Delete removes the note and its drawing file", !(left ?? []).some((f) => mine[0].doodle_path.endsWith(f.name)), JSON.stringify(left?.map((f) => f.name)));
 
   // ---------- phone layout of the app
   const m = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });

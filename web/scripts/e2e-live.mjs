@@ -113,7 +113,7 @@ try {
   const before = (await admin.from("rendered_pages").select("item_id, etag, rendered_at").eq("user_id", uid)).data ?? [];
   await tick("render", uid);
   const after = (await admin.from("rendered_pages").select("item_id, etag, rendered_at").eq("user_id", uid)).data ?? [];
-  check("unchanged data → nothing re-rendered", before.length === after.length && before.every((b) => after.find((a) => a.item_id === b.item_id)?.rendered_at === b.rendered_at));
+  check("unchanged data → nothing re-rendered", before.length === after.length && before.every((b) => after.find((a) => a.item_id === b.item_id)?.rendered_at === b.rendered_at), before.filter((b) => after.find((a) => a.item_id === b.item_id)?.rendered_at !== b.rendered_at).map((b) => b.item_id).join(","));
 
   // A change re-renders only what it touches.
   await ssr.from("photos").update({ caption: "Some places ask nothing of you but to stand still.", caption_locked: true }).eq("id", photoId);

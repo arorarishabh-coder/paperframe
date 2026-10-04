@@ -7,6 +7,8 @@ import { AccountCard, PeopleCard } from "./cards";
 import { PlacesCard, type PlaceStatus } from "./places-card";
 import { IphoneCard, type IphoneStatus } from "./iphone-card";
 import { routesConfigured } from "@/lib/data/commute";
+import { MAX_FEEDS } from "@/lib/data/calendar";
+import { CalendarCard, type CalendarStatus } from "./calendar-card";
 import ui from "../ui.module.css";
 
 export const metadata = { title: "Settings · Paperframe" };
@@ -53,6 +55,14 @@ export default async function SettingsPage() {
     list: rl ? `${(rl.items as unknown[]).length} open in ${rl.list_name}` : null,
   };
 
+  // Calendars: feeds are server-only (the links are secrets); only label, source and status reach the page.
+  const { data: feedRows } = await createAdminClient().from("calendar_feeds").select("id, label, url, last_ok_at, last_error").eq("user_id", user.id).order("created_at");
+  const { data: evRows } = await supabase.from("calendar_events").select("feed_id");
+  const counts = new Map<string, number>();
+  for (const e of evRows ?? []) counts.set(e.feed_id, (counts.get(e.feed_id) ?? 0) + 1);
+  const sourceOf = (u: string) => (new URL(u).hostname.endsWith("google.com") ? "Google" : new URL(u).hostname.endsWith("icloud.com") ? "iCloud" : "Outlook");
+  const calendars: CalendarStatus[] = (feedRows ?? []).map((f) => ({ id: f.id, label: f.label, source: sourceOf(f.url), events: counts.get(f.id) ?? 0, synced: f.last_ok_at ? fmt(f.last_ok_at) : null, error: f.last_error }));
+
   return (
     <div className={ui.page}>
       <section>
@@ -80,6 +90,7 @@ export default async function SettingsPage() {
         }}
         timezones={Intl.supportedValuesOf("timeZone")}
       />
+      <CalendarCard feeds={calendars} max={MAX_FEEDS} />
       <PlacesCard home={home} places={placeStatus} connected={routesConfigured()} />
       <IphoneCard status={iphone} />
       {isAdmin ? <PeopleCard ownerEmail={user.email ?? ""} invites={invites} /> : null}

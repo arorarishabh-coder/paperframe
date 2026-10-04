@@ -1,12 +1,13 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { isAllowed } from "@/lib/access";
 import { hashToken } from "@/lib/device/tokens";
 import { renderUser } from "@/lib/data/jobs";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { deleteDoodles, doodlePath, storeDoodle } from "@/lib/doodle";
 
-export { AUTHOR_MAX, FAMILY_LIFETIMES, NOTE_LIFETIMES, NOTE_MAX, cleanNoteText, expiryFor, noteUntil, noteWhen, type NoteLifetime } from "./notes-text";
+export { DOODLE_H, DOODLE_W, AUTHOR_MAX, FAMILY_LIFETIMES, NOTE_LIFETIMES, NOTE_MAX, cleanNoteText, expiryFor, noteUntil, noteWhen, type NoteLifetime } from "./notes-text";
 
 /** A fresh family link token; only its hash is stored, so the link is shown once per reset. */
 export async function newFamilyLink(userId: string): Promise<string> {
@@ -53,4 +54,41 @@ export function showNewNote(userId: string) {
       console.error("note render/push failed:", e);
     }
   });
+}
+
+/** PostgREST filter for notes on the frame: not taken down, not expired. */
+export const activeNotes = () => `expires_at.is.null,expires_at.gt.${new Date().toISOString()}`;
+
+/**
+ * Store a note (text, drawing, or both) for `owner`. The drawing is uploaded first and removed again
+ * if the row can't be written, so there are never orphan files or rows pointing at nothing.
+ */
+export async function postNote(n: { owner: string; body: string; author: string | null; viaLink: boolean; expiresAt: string | null; doodle: Buffer | null }) {
+  const db = createAdminClient();
+  const id = randomUUID();
+  const path = n.doodle ? doodlePath(n.owner, id) : null;
+  if (path && n.doodle) await storeDoodle(path, n.doodle);
+  const { error } = await db.from("notes").insert({ id, user_id: n.owner, body: n.body, author: n.author, via_link: n.viaLink, expires_at: n.expiresAt, doodle_path: path });
+  if (error) {
+    await deleteDoodles([path]);
+    throw new Error(error.message);
+  }
+  await pruneNotes(n.owner);
+  return id;
+}
+
+/** History is kept 90 days after a note leaves the frame, unless it's saved. */
+export async function pruneNotes(owner: string) {
+  const db = createAdminClient();
+  const cutoff = new Date(Date.now() - 90 * 86_400_000).toISOString();
+  const { data: old } = await db
+    .from("notes")
+    .select("id, doodle_path")
+    .eq("user_id", owner)
+    .eq("saved", false)
+    .or(`removed_at.lt.${cutoff},expires_at.lt.${cutoff}`)
+    .limit(200);
+  if (!old?.length) return;
+  await db.from("notes").delete().in("id", old.map((o) => o.id));
+  await deleteDoodles(old.map((o) => o.doodle_path));
 }

@@ -1,8 +1,9 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { RenderInput } from "@/render";
-import type { Clock, CommuteData, HomeData, MorningData, NewsData, NotesData, Now, PageType, PortfolioData, RemindersData } from "@/render/types";
+import type { AgendaData, Clock, CommuteData, HomeData, MorningData, NewsData, NotesData, Now, PageType, PortfolioData, RemindersData } from "@/render/types";
 import { noteWhen } from "@/lib/notes-text";
+import { loadDoodle } from "@/lib/doodle";
 import { NEWS_SOURCES } from "@/lib/news-sources";
 import type { Settings } from "@/lib/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -16,7 +17,7 @@ import { describeWeather } from "@/render/weather-codes";
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r14"; // r14: sleep on Morning, Reminders page
+const RENDER_VERSION = "r16"; // r16: drawings on Notes
 
 /** The morning briefing is on the frame from 5 AM until 9 AM, local time (7.6). */
 const MORNING_FROM = 5;
@@ -266,8 +267,9 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
   // ---------------------------------------------------------------- notes (only while there are any)
   const { data: notes } = await db
     .from("notes")
-    .select("body, author, created_at")
+    .select("id, body, author, created_at, doodle_path")
     .eq("user_id", uid)
+    .is("removed_at", null)
     .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
     .order("created_at", { ascending: false })
     .limit(4);
@@ -276,7 +278,23 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
       clock: clockOnly,
       notes: notes.map((n) => ({ body: n.body as string, byline: [n.author, noteWhen(n.created_at as string, s.timezone)].filter(Boolean).join(" · ") })),
     };
-    items.push({ page: "notes", item_id: "notes", hash: fingerprint({ notes: data.notes, dateKey }), build: async () => ({ type: "notes", data }) });
+    // Drawings are fetched only when the page is actually redrawn; the note id stands in for them in the hash.
+    items.push({
+      page: "notes",
+      item_id: "notes",
+      hash: fingerprint({ notes: data.notes, drawings: notes.map((n) => (n.doodle_path ? n.id : null)), dateKey }),
+      build: async () => {
+        const withDoodles = await Promise.all(
+          data.notes.map(async (n, i) => {
+            const path = notes[i].doodle_path as string | null;
+            const png = path ? await loadDoodle(path) : null;
+            return png ? { ...n, doodle: `data:image/png;base64,${png.toString("base64")}` } : n;
+          }),
+        );
+        // A drawing that can't be loaded still gets a line, so the page is never empty.
+        return { type: "notes", data: { ...data, notes: withDoodles.map((n) => (n.body || n.doodle ? n : { ...n, body: "Sent a drawing" })) } };
+      },
+    });
   }
 
   // ---------------------------------------------------------------- Apple: sleep + reminders (pushed by the iPhone shortcut)
@@ -324,6 +342,52 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
     items.push({ page: "reminders", item_id: "reminders", hash: fingerprint({ list: data.list, items: data.items, updated: data.updated, dateKey }), build: async () => ({ type: "reminders", data }) });
   }
 
+  // ---------------------------------------------------------------- calendar: Agenda page + today's events
+  const nowMs = Date.now();
+  const { data: evs } = await db
+    .from("calendar_events")
+    .select("title, location, start_at, end_at, all_day, day")
+    .eq("user_id", uid)
+    .lte("start_at", new Date(nowMs + 8 * 86400e3).toISOString())
+    .or(`end_at.gte.${new Date(nowMs - 86400e3).toISOString()},start_at.gte.${new Date(nowMs - 2 * 86400e3).toISOString()}`) // multi-day events that began earlier too
+    .order("start_at")
+    .limit(400);
+  const todayKey = localDate(new Date());
+  // Calendar days by date arithmetic (not 24 h steps), so daylight-saving changes never skip or repeat a day.
+  const addDays = (k: string, n: number) => new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10) + n)).toISOString().slice(0, 10);
+  const dayKeys = Array.from({ length: 7 }, (_, i) => addDays(todayKey, i));
+  const agendaLabel = (k: string, i: number) =>
+    i === 0 ? "Today" : i === 1 ? "Tomorrow" : new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long", month: "short", day: "numeric" }).format(new Date(`${k}T12:00:00Z`));
+  // Each event's first and last calendar day (all-day ends are exclusive dates; timed ends are instants).
+  const spans = (evs ?? []).map((e) => {
+    const startMs = new Date(e.start_at).getTime();
+    const endMs = e.end_at ? new Date(e.end_at).getTime() : null;
+    const first = e.all_day ? ((e.day as string | null) ?? e.start_at.slice(0, 10)) : localDate(new Date(startMs));
+    const last = e.all_day
+      ? endMs && endMs > startMs ? addDays(new Date(endMs).toISOString().slice(0, 10), -1) : first
+      : endMs && endMs > startMs ? localDate(new Date(endMs - 1)) : first;
+    return { e, startMs, endMs, first, last: last < first ? first : last };
+  });
+  const agendaDays = dayKeys.map((k, i) => ({
+    label: agendaLabel(k, i),
+    events: spans
+      .filter((x) => x.first <= k && k <= x.last)
+      .filter((x) => k !== todayKey || x.e.all_day || x.endMs === null || x.endMs > nowMs) // today: drop what has ended
+      .map((x) => {
+        // First day: start time. Last day of a multi-day event: "Until 5:00 PM". Days between: "All day".
+        const time = x.e.all_day ? "All day" : k === x.first ? hm(x.e.start_at) : k === x.last && x.e.end_at ? `Until ${hm(x.e.end_at)}` : "All day";
+        return { time, sort: time === "All day" ? 0 : k === x.first ? x.startMs : 1, title: x.e.title as string, location: (x.e.location as string | null) ?? null };
+      })
+      .sort((a, b) => a.sort - b.sort)
+      .map(({ time, title, location }) => ({ time, title, location })),
+  }));
+  const todayEvents = agendaDays[0].events.map((e) => ({ time: e.time, title: e.title }));
+  if (agendaDays.some((d) => d.events.length)) {
+    const data: AgendaData = { clock: clockOnly, days: agendaDays };
+    // Finished events drop out of `days`, so the hash changes and the page re-renders through the day.
+    items.push({ page: "agenda", item_id: "agenda", hash: fingerprint({ days: agendaDays, dateKey }), build: async () => ({ type: "agenda", data }) });
+  }
+
   // ---------------------------------------------------------------- morning briefing (5–9 AM local)
   if (hour24 >= MORNING_FROM && hour24 < MORNING_TO) {
     const top = list[0];
@@ -334,8 +398,9 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
       outlook: snap?.text?.outlook || null,
       commute: rows.map((r) => ({ label: r.label, minutes: r.minutes, typical: r.typical })),
       story: top ? { title: (top.frame_title as string | null) ?? top.title, body: top.extract ?? "" } : null,
-      note: newest ? { body: newest.body as string, byline: [newest.author, noteWhen(newest.created_at as string, s.timezone)].filter(Boolean).join(" · ") } : null,
+      note: newest ? { body: (newest.body as string) || (s.pages_enabled.includes("notes") ? "Sent you a drawing. It's on the Notes page." : "Sent you a drawing."), byline: [newest.author, noteWhen(newest.created_at as string, s.timezone)].filter(Boolean).join(" · ") } : null,
       sleep,
+      today: todayEvents,
     };
     items.push({
       page: "morning",

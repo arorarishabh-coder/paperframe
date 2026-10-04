@@ -99,6 +99,13 @@ await check("A posts own note", A, "insert into notes (user_id, body) values ($1
 await check("note length is capped at 140", A, "insert into notes (user_id, body) values ($1, repeat('x',141))", "error:23514", [A]);
 await check("uninvited cannot post notes", C, "insert into notes (user_id, body) values ($1,'x')", (g) => g.startsWith("error:42501"), [C]);
 await check("anon cannot read notes", "anon", "select * from notes", denied);
+// 0021: drawings + history
+await check("a note needs text or a drawing", A, "insert into notes (user_id, body) values ($1, '')", "error:23514", [A]);
+await check("a drawing note may have no text", A, "insert into notes (id, user_id, body, doodle_path) values ('00000000-0000-4000-8000-0000000000d1', $1, '', $2)", "ok:1", [A, `${A}/doodles/00000000-0000-4000-8000-0000000000d1.png`]);
+await check("a note can't point at another user's file", A, "insert into notes (user_id, body, doodle_path) values ($1, '', $2)", "error:23514", [A, `${B}/doodles/x.png`]);
+await check("...nor be re-pointed later", A, "update notes set doodle_path = $1 where body = 'A note'", "error:23514", [`${B}/doodles/00000000-0000-4000-8000-0000000000d1.png`]);
+await check("A takes down + saves own note", A, "update notes set removed_at = now(), saved = true where user_id = $1", (g) => g.startsWith("ok:"), [A]);
+await check("B cannot save or restore A's notes", B, "update notes set saved = false, removed_at = null", "ok:0");
 await c.query("insert into note_links (user_id, token_hash) values ($1,'h-a')", [A]);
 await check("user cannot read family-link hashes", A, "select * from note_links", "error:42501");
 await check("anon cannot read family-link hashes", "anon", "select * from note_links", "error:42501");
@@ -130,6 +137,18 @@ await check("B cannot read A's reminders", B, "select * from reminder_lists", "r
 await check("user cannot read shortcut key hashes", A, "select * from apple_links", "error:42501");
 await check("anon cannot read sleep", "anon", "select * from sleep_nights", denied);
 await check("settings accept the commute page", A, "update settings set page_order = array['home','weather','photos','portfolio','news','notes','commute'] where user_id=$1", "ok:1", [A]);
+console.log("-- calendars (0020)");
+const { rows: [feed] } = await c.query("insert into calendar_feeds (user_id, label, url) values ($1, 'Family', 'https://calendar.google.com/calendar/ical/x/private-zz/basic.ics') returning id", [A]);
+await c.query("insert into calendar_events (feed_id, user_id, title, start_at) values ($1, $2, 'Dentist', now())", [feed.id, A]);
+await check("user cannot read calendar links (server only)", A, "select * from calendar_feeds", "error:42501");
+await check("user cannot add a calendar link directly", A, "insert into calendar_feeds (user_id, label, url) values ($1, 'x', 'https://example.invalid/x.ics')", "error:42501", [A]);
+await check("anon cannot read calendar links", "anon", "select * from calendar_feeds", "error:42501");
+await check("A reads own events", A, "select * from calendar_events", "rows:1");
+await check("B cannot read A's events", B, "select * from calendar_events", "rows:0");
+await check("user cannot write events (server only)", A, "insert into calendar_events (feed_id, user_id, title, start_at) values ($1, $2, 'x', now())", "error:42501", [feed.id, A]);
+await check("user cannot delete events", A, "delete from calendar_events", (g) => g.startsWith("error:42501") || g === "ok:0");
+await check("anon cannot read events", "anon", "select * from calendar_events", denied);
+await check("settings accept the agenda page", A, "update settings set page_order = array['morning','agenda','home'] where user_id=$1", "ok:1", [A]);
 console.log("-- internal tables and TRUNCATE");
 await check("user cannot read rate_events", A, "select * from rate_events", "error:42501");
 await check("user cannot read _migrations", A, "select * from _migrations", "error:42501");

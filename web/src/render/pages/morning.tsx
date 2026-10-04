@@ -1,4 +1,4 @@
-import { deg, HAIR, HRule, Icon, INK, Label, Page, Text, VRule } from "../components";
+import { deg, fitWords, HAIR, HRule, Icon, INK, Label, Page, Text, VRule, wrapLines } from "../components";
 import type { PanelProfile } from "../profile";
 import type { MorningData } from "../types";
 import { describeWeather } from "../weather-codes";
@@ -8,6 +8,27 @@ const PAD_X = 36;
 /** Notes are up to 140 characters: shorter ones get bigger type, long ones still fit whole. */
 const noteSize = (body: string) => (body.length <= 60 ? 20 : body.length <= 100 ? 18 : 16);
 const GAP = 28;
+const COL_HEIGHT = 350;
+
+/** Height the note block takes at the bottom of the right column (rule, label, body, byline). */
+function noteHeight(note: NonNullable<MorningData["note"]>) {
+  const size = noteSize(note.body);
+  return 8 + 20 + wrapLines(note.body, Math.floor((36 * 16) / size)) * size * 1.3 + 6 + wrapLines(`${note.byline}`, 34) * 21 + 14;
+}
+
+/** Today's events that fit above the note (titles up to 3 lines), and how many didn't. */
+function fitToday(today: MorningData["today"], note: MorningData["note"]) {
+  const budget = COL_HEIGHT - (note ? noteHeight(note) : 0) - 20 - 24; // label, "and N more"
+  const shown: MorningData["today"] = [];
+  let used = 0;
+  for (const e of today) {
+    const h = Math.min(3, wrapLines(e.title, 22)) * 22 + 7;
+    if (used + h > budget) break;
+    shown.push(e);
+    used += h;
+  }
+  return { shown, more: today.length - shown.length };
+}
 
 /**
  * 7.6 Morning briefing (5–9 AM): today's weather and drive times on the left; the top story and the
@@ -17,6 +38,7 @@ export function MorningPage({ data, profile }: { data: MorningData; profile: Pan
   const colW = (profile.width - PAD_X * 2 - GAP * 2 - HAIR) / 2;
   const w = data.weather;
   const cond = w ? describeWeather(w.code, w.isDay) : null;
+  const today = fitToday(data.today, data.note);
 
   return (
     <Page width={profile.width} height={profile.height} style={{ padding: `26px ${PAD_X}px 22px` }}>
@@ -70,7 +92,18 @@ export function MorningPage({ data, profile }: { data: MorningData; profile: Pan
 
         {/* Right: top story + newest note */}
         <div style={{ display: "flex", flexDirection: "column", width: colW }}>
-          {data.story ? (
+          {data.today.length ? (
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              <Label>Today</Label>
+              {today.shown.map((e, i) => (
+                <div key={i} style={{ display: "flex", gap: 10, marginTop: 7 }}>
+                  <Text style={{ width: 82, flexShrink: 0, fontSize: 17, fontWeight: 600 }}>{e.time}</Text>
+                  <Text style={{ display: "block", flex: 1, minWidth: 0, fontSize: 18, lineHeight: 1.2, lineClamp: 3, wordBreak: "break-word" }}>{fitWords(e.title, 22, 3)}</Text>
+                </div>
+              ))}
+              {today.more ? <Text style={{ fontSize: 16, marginTop: 6 }}>{`and ${today.more} more`}</Text> : null}
+            </div>
+          ) : data.story ? (
             <div style={{ display: "flex", flexDirection: "column" }}>
               <Label>Top story</Label>
               <Text style={{ display: "block", fontSize: 23, fontWeight: 600, lineHeight: 1.2, marginTop: 6, lineClamp: 2 }}>{data.story.title}</Text>

@@ -15,7 +15,7 @@
     "db:scheduler": "node scripts/db/scheduler.mjs",
     "e2e:device": "node scripts/e2e-device.mjs",
     "access": "node scripts/access.mjs",
-    "e2e:ui": "node scripts/e2e-ui/photos.mjs && node scripts/e2e-ui/portnews.mjs && node scripts/e2e-ui/frame.mjs && node scripts/e2e-ui/notes.mjs && node scripts/e2e-ui/commute.mjs && node scripts/e2e-ui/morning.mjs && node scripts/e2e-ui/iphone.mjs",
+    "e2e:ui": "node scripts/e2e-ui/photos.mjs && node scripts/e2e-ui/portnews.mjs && node scripts/e2e-ui/frame.mjs && node scripts/e2e-ui/notes.mjs && node scripts/e2e-ui/commute.mjs && node scripts/e2e-ui/morning.mjs && node scripts/e2e-ui/iphone.mjs && node scripts/e2e-ui/calendar.mjs",
     "jobs": "node scripts/jobs-loop.mjs",
     "e2e:live": "node scripts/e2e-live.mjs"
   },
@@ -25,6 +25,7 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.2",
     "fast-xml-parser": "^5.11.1",
+    "ical.js": "^2.2.1",
     "next": "15.5.26",
     "react": "19.1.0",
     "react-dom": "19.1.0",

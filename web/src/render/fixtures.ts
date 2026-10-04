@@ -5,6 +5,7 @@ import type { Clock, Now } from "./types";
 
 /** Sample data for previews and visual QA — no API keys needed. Mirrors the design file's sample content. */
 const fixture = (f: string) => readFileSync(path.join(process.cwd(), "fixtures", f));
+const doodle = () => `data:image/png;base64,${fixture("doodle.png").toString("base64")}`;
 
 const clock: Clock = {
   time: "10:30",
@@ -124,6 +125,23 @@ export function sampleInputs(): Record<string, RenderInput> {
         story: { title: "Fed holds rates steady into winter", body: "Policymakers left the benchmark rate unchanged, citing cooling but uneven inflation, and signalled patience." },
         note: { body: "Dinner at 7, leftovers in the fridge", byline: "Mom · 5:12 PM" },
         sleep: { asleep: "Slept 6 h 48 m", detail: "Deep 1 h 6 m · REM 1 h 24 m · 11:42 PM–7:05 AM" },
+        today: [
+          { time: "All day", title: "Ava's birthday" },
+          { time: "9:00 AM", title: "Team standup" },
+          { time: "12:30 PM", title: "Lunch with Sam" },
+        ],
+      },
+    },
+    agenda: {
+      type: "agenda",
+      data: {
+        clock,
+        days: [
+          { label: "Today", events: [{ time: "All day", title: "Ava's birthday", location: null }, { time: "9:00 AM", title: "Team standup", location: "Zoom" }, { time: "12:30 PM", title: "Lunch with Sam", location: "Cafe Lumen" }, { time: "6:00 PM", title: "Soccer practice", location: "North field" }] },
+          { label: "Tomorrow", events: [{ time: "8:15 AM", title: "Dentist", location: "Main St Dental" }] },
+          { label: "Thursday, Sep 24", events: [{ time: "All day", title: "School holiday", location: null }, { time: "7:00 PM", title: "Book club", location: null }] },
+          { label: "Saturday, Sep 26", events: [{ time: "10:00 AM", title: "Farmers market", location: null }] },
+        ],
       },
     },
     reminders: {
@@ -266,10 +284,41 @@ export function stressInputs(): Record<string, RenderInput> {
         items: Array.from({ length: 17 }, (_, i) => ({ title: i % 3 ? `Errand number ${i + 1}` : "Pick up the dry cleaning before the store closes at six tonight", due: i % 4 ? null : "Today 5 PM" })),
       },
     },
+    "stress-agenda-busy": {
+      type: "agenda",
+      data: {
+        clock,
+        days: ["Today", "Tomorrow", "Wednesday, Sep 23", "Thursday, Sep 24", "Friday, Sep 25", "Saturday, Sep 26", "Sunday, Sep 27"].map((label, d) => ({
+          label,
+          events: Array.from({ length: d === 0 ? 11 : 4 }, (_, i) => ({
+            time: i === 0 ? "All day" : `${((i + 6) % 12) + 1}:00 ${i + 7 < 12 ? "AM" : "PM"}`,
+            title: i % 3 === 1 ? "Quarterly planning review with the whole regional leadership team" : `Event ${i + 1}`,
+            location: i % 2 ? "Conference Room B, 4th floor" : null,
+          })),
+        })),
+      },
+    },
+    "stress-agenda-words": {
+      type: "agenda",
+      data: {
+        clock,
+        days: [
+          { label: "Today", events: [
+            { time: "8:00 AM", title: "COPPELL MIDDLE SCHOOL NORTH PARENT TEACHER CONFERENCE NIGHT", location: "COPPELL MIDDLE SCHOOL NORTH" },
+            { time: "9:30 AM", title: "https://meet.google.com/abc-defg-hij-klmn-opqrst", location: "Valley Ranch Elementary School" },
+            { time: "11:00 AM", title: "Mammogram + MMWW review", location: "Wellness Women's Health Center Main Building" },
+          ] },
+          { label: "Tomorrow", events: [] },
+          { label: "Thursday, Sep 24", events: Array.from({ length: 5 }, (_, i) => ({ time: `${i + 9}:00 AM`, title: `Thursday item ${i + 1}`, location: null })) },
+          { label: "Friday, Sep 25", events: Array.from({ length: 5 }, (_, i) => ({ time: `${i + 9}:00 AM`, title: `Friday item ${i + 1}`, location: null })) },
+        ],
+      },
+    },
+    "stress-agenda-quiet": { type: "agenda", data: { clock, days: [{ label: "Today", events: [] }, { label: "Tomorrow", events: [{ time: "9:00 AM", title: "Dentist", location: null }] }] } },
     "stress-reminders-empty": { type: "reminders", data: { clock, list: "Groceries", updated: "7:05 AM", items: [] } },
     "stress-morning-sparse": {
       type: "morning",
-      data: { sleep: null, clock, weather: null, outlook: null, commute: [], story: { title: "Wildfire Moves Toward Homes Near Highway W", body: "Wardens warned on Monday that dry winds would push the WWII-era blaze toward mountain homes and ordered more crews in by nightfall." }, note: null },
+      data: { sleep: null, today: [], clock, weather: null, outlook: null, commute: [], story: { title: "Wildfire Moves Toward Homes Near Highway W", body: "Wardens warned on Monday that dry winds would push the WWII-era blaze toward mountain homes and ordered more crews in by nightfall." }, note: null },
     },
     "stress-morning-full": {
       type: "morning",
@@ -284,6 +333,7 @@ export function stressInputs(): Record<string, RenderInput> {
         ],
         story: { title: "Wildfire Moves Toward Homes Near Highway W", body: "Wardens warned on Monday that dry winds would push the WWII-era blaze toward mountain homes and ordered more crews in by nightfall." },
         sleep: { asleep: "Slept 11 h 58 m", detail: "Deep 2 h 46 m · REM 3 h 12 m · 10:02 PM–10:08 AM" },
+        today: Array.from({ length: 9 }, (_, i) => ({ time: i ? `${i + 8}:30 AM` : "All day", title: i % 2 ? "Quarterly planning review with the whole regional team" : "Standup" })),
         // Worst case: a 140-character note and a 30-character author.
         note: { body: "Plumber comes Thursday between 8 and noon. Someone please be home to let him in and show him the leaky upstairs bathroom sink, thanks!!", byline: "Grandma Margaret Wilkinson-Wu · 10:15 PM" },
       },
@@ -306,6 +356,32 @@ export function stressInputs(): Record<string, RenderInput> {
           { body: "Dinner at Grandma's on Sunday at 6. Bring the pie!", byline: "Rishabh · 7:02 PM" },
           { body: "Soccer practice moved to Wednesday 5:30 at the north field — don't forget shin guards and water.", byline: "Coach Sam · Fri" },
           { body: "Wifi password is on the fridge.", byline: "Dad · Thu" },
+        ],
+      },
+    },
+    "notes-doodle": {
+      type: "notes",
+      data: { clock: news.data.clock, notes: [{ body: "Love you, see you Sunday", byline: "Grandma · 9:41 PM", doodle: doodle() }] },
+    },
+    "notes-doodle-2": {
+      type: "notes",
+      data: {
+        clock: news.data.clock,
+        notes: [
+          { body: "", byline: "Ava · 4:15 PM", doodle: doodle() },
+          { body: "Dinner at 7, leftovers in the fridge", byline: "Mom · 5:12 PM" },
+        ],
+      },
+    },
+    "stress-notes-doodles-4": {
+      type: "notes",
+      data: {
+        clock: news.data.clock,
+        notes: [
+          { body: "Happy birthday Ava, we are so proud of you and can't wait to celebrate this weekend!", byline: "Grandma Margaret Wilkinson-Wu · 10:15 PM", doodle: doodle() },
+          { body: "Wifi password is on the fridge.", byline: "Dad · Thu" },
+          { body: "", byline: "Ava · 4:15 PM", doodle: doodle() },
+          { body: "Soccer practice moved to Wednesday 5:30 at the north field.", byline: "Coach Sam · Fri" },
         ],
       },
     },

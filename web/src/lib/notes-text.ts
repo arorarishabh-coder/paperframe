@@ -2,6 +2,11 @@
 
 export const NOTE_MAX = 140;
 export const AUTHOR_MAX = 30;
+/** Doodles are drawn at the frame's note shape (5:3) and stored as black-on-white PNGs. */
+export const DOODLE_W = 750;
+export const DOODLE_H = 450;
+/** Upper bound for the PNG data URL a pad sends (a busy drawing is ~60 KB). */
+export const DOODLE_MAX_CHARS = 700_000; // under the 1 MB server-action body limit
 /** How long a note stays on the frame. */
 export const NOTE_LIFETIMES = [
   { id: "1d", label: "1 day", ms: 86_400_000 },
