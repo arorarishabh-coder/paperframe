@@ -31,7 +31,7 @@ Any GND pin works (e.g. 30, 34, 39). These pins avoid the ones the HAT uses (8, 
 ## How it behaves
 - **Pages:** order, timing, quiet hours and pinned photo all come from the app. It checks for changes every `poll_sec` (default 5 min).
 - **Buttons:** after a press, auto-advance pauses for 5 minutes (`manual_hold_sec`), so you can read a page without it moving on.
-- **Refresh:** pages are drawn in the panel's 4-grey mode, which needs a full (flashing) refresh, so every page change flashes briefly. Clock ticks refresh only the clock's window, without a flash, with one full refresh per hour to clear ghosting. Pages with no grey at all (older 1-bit bitmaps) still use fast partial refreshes, with a full one every 8th change.
+- **Refresh:** page changes use fast, flash-free partial refreshes. Every 8th change is a full (flashing) refresh to clear ghosting. Clock ticks are partial, with one full refresh per hour. (Pages containing grey, a mode that is currently off, are drawn with a full 4-grey refresh instead.)
 - **Quiet hours:** nothing changes on its own. Buttons still work.
 - **Offline:** it keeps cycling cached pages and retries with backoff (15s up to 30 min). Pages survive reboots in `/var/lib/paperframe/cache`.
 - **Power:** the panel sleeps after every refresh, and the board LEDs are switched off. Unplugging leaves the last page on the glass.
