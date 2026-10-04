@@ -28,6 +28,9 @@ export function Page({ width, height, style, children }: { width: number; height
         backgroundColor: PAPER,
         color: INK,
         fontFamily: SERIF,
+        // 1-bit at 124 ppi: regular (400) strokes under ~24px quantise to uneven 1-2px stems.
+        // Medium is the default; large display type opts back into 400/300 explicitly.
+        fontWeight: 500,
         ...style,
       }}
     >
@@ -45,7 +48,7 @@ export function VRule() {
 }
 
 /** Small tracked caps label ("PORTFOLIO", "MARKETS"). */
-export function Label({ children, size = 12, style }: { children: string; size?: number; style?: CSSProperties }) {
+export function Label({ children, size = 13, style }: { children: string; size?: number; style?: CSSProperties }) {
   return (
     <div style={{ display: "flex", fontSize: size, letterSpacing: size * 0.16, fontWeight: 500, ...style }}>
       {children.toUpperCase()}

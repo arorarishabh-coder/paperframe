@@ -13,7 +13,7 @@ E-ink frame (Pi + Waveshare 7.5" 800×480 B/W) + Next.js PWA. Spec: `docs/PRD.md
 - Secrets only in env vars (`.env.local`, Vercel env). Never commit keys; `.env*` is gitignored.
 - AI calls server-side only (Anthropic, `claude-haiku-4-5`, the current alias). Cache every AI output (weather brief 6h, news summary by URL, captions persisted).
 - Every user table has RLS `user_id = auth.uid()`. Device endpoints auth via hashed device token, never the user session.
-- Design source of truth: `Files/Eink Frame v3.dc.html` (drawn at 1600×1200; we adapt it to 800×480). Source Serif 4 only, 1px hairline rules, tracked small-caps labels, outline icons, dithered photos, tones from dot patterns — never grey or colour. Minimum text 12px; the 1-bit threshold is 190 so thin serif strokes survive.
+- Design source of truth: `Files/Eink Frame v3.dc.html` (drawn at 1600×1200; we adapt it to 800×480). Source Serif 4 only, 1px hairline rules, tracked small-caps labels, outline icons, dithered photos, tones from dot patterns — never grey or colour. Crisp-text rules (verified on the real panel 2026-10-03; 124 ppi, 1-bit): text under ~24px is **medium (500)**, the `Page` default; display numerals opt into 400/300 explicitly. Minimum **16px** for text and numbers, **13px** for tracked caps labels. Italic only at **20px+**, with explicit `fontWeight: 400` (the only italic face). Smaller or regular-weight text quantises into uneven 1–2px strokes. The 1-bit threshold stays 190: lower thresholds break thin strokes. Bump `RENDER_VERSION` (web/src/lib/data/inputs.ts) after any layout change.
 - Captions: never reuse a caption for the same user (unique constraint in `caption_history`).
 - Portfolio is not advice; disclaimer on PWA only.
 

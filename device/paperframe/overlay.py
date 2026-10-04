@@ -51,7 +51,7 @@ def _clock(img: Image.Image, ov: dict[str, Any], now: datetime) -> None:
 
     time_s, ampm = clock_strings(now)
     f_time = font(size, weight)
-    f_ampm = font(ampm_size, 400) if ampm_size else None
+    f_ampm = font(ampm_size, int(ov.get("ampm_weight", 500))) if ampm_size else None  # medium: matches the server pages
 
     width = tracked_width(time_s, f_time, tracking)
     if f_ampm:

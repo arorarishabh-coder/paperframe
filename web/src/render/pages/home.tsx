@@ -18,7 +18,7 @@ function Calendar({ year, month, today, width }: { year: number; month: number; 
     <div style={{ display: "flex", flexDirection: "column", marginTop: 8 }}>
       <div style={{ display: "flex" }}>
         {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
-          <Text key={i} style={{ width: col, justifyContent: "center", fontSize: 13 }}>
+          <Text key={i} style={{ width: col, justifyContent: "center", fontSize: 14 }}>
             {d}
           </Text>
         ))}
@@ -35,8 +35,8 @@ function Calendar({ year, month, today, width }: { year: number; month: number; 
                   borderRadius: 11,
                   alignItems: "center",
                   justifyContent: "center",
-                  fontSize: 15,
-                  fontWeight: d === today ? 600 : 400,
+                  fontSize: 16,
+                  fontWeight: d === today ? 600 : 500,
                   backgroundColor: d === today ? INK : PAPER,
                   color: d === today ? PAPER : INK,
                 }}
@@ -51,9 +51,9 @@ function Calendar({ year, month, today, width }: { year: number; month: number; 
   );
 }
 
-/** Gentle italic prompt where a section has no data yet. */
+/** Gentle prompt where a section has no data yet (upright: small italics break up in 1-bit). */
 function Hint({ children }: { children: string }) {
-  return <Text style={{ display: "block", fontSize: 16, fontStyle: "italic", lineHeight: 1.4, marginTop: 6 }}>{children}</Text>;
+  return <Text style={{ display: "block", fontSize: 16, lineHeight: 1.4, marginTop: 6 }}>{children}</Text>;
 }
 
 export function HomePage({ data, profile }: { data: HomeData; profile: PanelProfile }) {
@@ -89,8 +89,8 @@ export function HomePage({ data, profile }: { data: HomeData; profile: PanelProf
           <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
             <Icon name={cond.icon} width={80} stroke={2} />
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-              <Text style={{ fontSize: 52, lineHeight: 1 }}>{`${deg(w.temp)}${w.unit}`}</Text>
-              <Text style={{ fontSize: 15 }}>{`${cond.label} · H ${deg(w.hi)} L ${deg(w.lo)}`}</Text>
+              <Text style={{ fontSize: 52, fontWeight: 400, lineHeight: 1 }}>{`${deg(w.temp)}${w.unit}`}</Text>
+              <Text style={{ fontSize: 16 }}>{`${cond.label} · H ${deg(w.hi)} L ${deg(w.lo)}`}</Text>
             </div>
           </div>
         ) : (
@@ -101,7 +101,7 @@ export function HomePage({ data, profile }: { data: HomeData; profile: PanelProf
         <Label>Portfolio</Label>
         {data.portfolio ? (
           <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginTop: 2 }}>
-            <Text style={{ fontSize: 44, lineHeight: 1.05 }}>{money(data.portfolio.total)}</Text>
+            <Text style={{ fontSize: 44, fontWeight: 400, lineHeight: 1.05 }}>{money(data.portfolio.total)}</Text>
             <Change value={data.portfolio.changePct} size={19} style={{ paddingBottom: 8 }} />
           </div>
         ) : (
@@ -110,8 +110,8 @@ export function HomePage({ data, profile }: { data: HomeData; profile: PanelProf
         <div style={{ display: "flex", marginTop: 8 }}>
           {data.markets.slice(0, 3).map((m) => (
             <div key={m.name} style={{ display: "flex", flexDirection: "column", flex: 1, gap: 1 }}>
-              <Label size={12}>{m.name}</Label>
-              <Change value={m.changePct} size={14} />
+              <Label size={13}>{m.name}</Label>
+              <Change value={m.changePct} size={16} />
             </div>
           ))}
         </div>
@@ -121,7 +121,7 @@ export function HomePage({ data, profile }: { data: HomeData; profile: PanelProf
         {data.topStory ? (
           <div style={{ display: "flex", flexDirection: "column" }}>
             <Text style={{ display: "block", fontSize: 24, lineHeight: 1.2, marginTop: 6, lineClamp: 3 }}>{data.topStory.title}</Text>
-            <Text style={{ display: "block", fontSize: 15, fontStyle: "italic", lineHeight: 1.45, marginTop: 8, lineClamp: 3 }}>
+            <Text style={{ display: "block", fontSize: 16, lineHeight: 1.4, marginTop: 8, lineClamp: 3 }}>
               {data.topStory.dek}
             </Text>
           </div>

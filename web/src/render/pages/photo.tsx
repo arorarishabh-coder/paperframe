@@ -71,7 +71,7 @@ export function PhotoPage({
           <Icon name={cond.icon} width={46} stroke={1.75} />
           <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
             <Text style={{ fontSize: 28, lineHeight: 1 }}>{deg(weather.temp)}</Text>
-            <Text style={{ fontSize: 13 }}>{cond.label}</Text>
+            <Text style={{ fontSize: 16, whiteSpace: "nowrap" }}>{cond.label}</Text>
           </div>
         </div>
         ) : null}

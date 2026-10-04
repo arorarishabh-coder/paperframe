@@ -33,45 +33,45 @@ export function WeatherPage({ data, profile }: { data: WeatherData; profile: Pan
   const hourly = data.hourly.slice(0, 8);
 
   return (
-    <Page width={profile.width} height={profile.height} style={{ padding: "24px 40px 16px" }}>
+    <Page width={profile.width} height={profile.height} style={{ padding: "18px 40px 12px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 24 }}>
         <Text style={{ display: "block", flex: 1, minWidth: 0, fontSize: 20, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {data.city}
         </Text>
         {/* Render time, labelled: weather has no live clock, so a bare time would read as "now". */}
-        <Text style={{ flexShrink: 0, fontSize: 15, whiteSpace: "nowrap" }}>
+        <Text style={{ flexShrink: 0, fontSize: 16, whiteSpace: "nowrap" }}>
           {`${data.clock.shortDate} · Updated ${data.clock.time} ${data.clock.ampm}`}
         </Text>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 36, marginTop: 10 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 36, marginTop: 6 }}>
         <Icon name={now.icon} width={120} stroke={2.5} />
         <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
           <Text style={{ fontSize: 88, fontWeight: 300, lineHeight: 0.85, letterSpacing: -3 }}>{deg(c.temp)}</Text>
-          <Text style={{ display: "block", fontSize: 22, fontStyle: "italic", marginTop: 8, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          <Text style={{ display: "block", fontSize: 22, fontStyle: "italic", fontWeight: 400, marginTop: 6, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {data.outlook}
           </Text>
-          <Text style={{ fontSize: 15, marginTop: 4 }}>
+          <Text style={{ fontSize: 16, marginTop: 4 }}>
             {`High ${deg(c.hi)} · Low ${deg(c.lo)} · Feels like ${deg(c.feelsLike)}`}
           </Text>
         </div>
       </div>
 
-      <HRule mt={12} mb={8} />
+      <HRule mt={10} mb={6} />
       <div style={{ display: "flex" }}>
         {hourly.map((h, i) => (
           <div key={i} style={{ display: "flex", flex: 1, flexDirection: "column", alignItems: "center", gap: 3 }}>
-            <Text style={{ fontSize: 13 }}>{h.label}</Text>
+            <Text style={{ fontSize: 16 }}>{h.label}</Text>
             <Icon name={describeWeather(h.code, h.isDay).icon} width={26} stroke={1.5} />
-            <Text style={{ fontSize: 18 }}>{deg(h.temp)}</Text>
+            <Text style={{ fontSize: 19 }}>{deg(h.temp)}</Text>
           </div>
         ))}
       </div>
-      <div style={{ display: "flex", marginTop: 4 }}>
+      <div style={{ display: "flex", marginTop: 3 }}>
         <Comb temps={hourly.map((h) => h.temp)} width={profile.width - 80} height={14} />
       </div>
 
-      <HRule mt={8} mb={8} />
+      <HRule mt={6} mb={6} />
       <div style={{ display: "flex" }}>
         {data.daily.slice(0, 7).map((d, i) => (
           <div
@@ -87,12 +87,12 @@ export function WeatherPage({ data, profile }: { data: WeatherData; profile: Pan
           >
             <Label size={13}>{d.day}</Label>
             <Icon name={describeWeather(d.code).icon} width={26} stroke={1.5} />
-            <div style={{ display: "flex", gap: 6, fontSize: 17 }}>
-              <Text>{deg(d.hi)}</Text>
-              <Text style={{ fontWeight: 300 }}>{deg(d.lo)}</Text>
+            <div style={{ display: "flex", gap: 7, fontSize: 19 }}>
+              <Text style={{ fontWeight: 600 }}>{deg(d.hi)}</Text>
+              <Text>{deg(d.lo)}</Text>
             </div>
             {/* PRD §5 precip %. Row height is reserved so columns stay aligned when it's dry. */}
-            <Text style={{ fontSize: 13, height: 16, fontStyle: "italic" }}>{d.precip >= 10 ? `${Math.round(d.precip)}% rain` : ""}</Text>
+            <Text style={{ fontSize: 16, height: 19 }}>{d.precip >= 10 ? `${Math.round(d.precip)}% rain` : ""}</Text>
           </div>
         ))}
       </div>
@@ -100,8 +100,8 @@ export function WeatherPage({ data, profile }: { data: WeatherData; profile: Pan
       <div style={{ display: "flex", marginTop: "auto", borderTop: `${HAIR}px solid ${INK}`, paddingTop: 8 }}>
         {data.details.slice(0, 5).map((x) => (
           <div key={x.label} style={{ display: "flex", flex: 1, flexDirection: "column", alignItems: "center", gap: 1 }}>
-            <Label size={12}>{x.label}</Label>
-            <Text style={{ fontSize: 17 }}>{x.value}</Text>
+            <Label size={13}>{x.label}</Label>
+            <Text style={{ fontSize: 19 }}>{x.value}</Text>
           </div>
         ))}
       </div>

@@ -4,13 +4,13 @@ import type { PanelProfile } from "../profile";
 
 const PAD_X = 36;
 const COL_PAD = 16;
-const BODY_SIZE = 13;
-const BODY_LH = 1.45;
-const BODY_LINES = 7;
+const BODY_SIZE = 16;
+const BODY_LH = 1.3;
+const BODY_LINES = 6;
 
 export function newsImageBox(profile: PanelProfile) {
   const colW = Math.floor((profile.width - PAD_X * 2) / 3);
-  return { width: colW - COL_PAD * 2, height: 128 };
+  return { width: colW - COL_PAD * 2, height: 112 };
 }
 
 export type BriefingStory = { kicker: string; title: string; body: string; imageUri?: string };
@@ -65,14 +65,14 @@ export function NewsPage({
           paddingBottom: 10,
         }}
       >
-        <Text style={{ fontSize: 42, lineHeight: 1 }}>The Briefing</Text>
-        <Text style={{ fontSize: 14 }}>{`${shortDate} · ${edition}`}</Text>
+        <Text style={{ fontSize: 42, fontWeight: 400, lineHeight: 1 }}>The Briefing</Text>
+        <Text style={{ fontSize: 16 }}>{`${shortDate} · ${edition}`}</Text>
       </div>
 
       {stories.length === 0 ? (
         <div style={{ display: "flex", flex: 1, flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8 }}>
-          <Text style={{ fontSize: 26, fontStyle: "italic" }}>No stories yet</Text>
-          <Text style={{ fontSize: 15 }}>Headlines arrive with the next news update.</Text>
+          <Text style={{ fontSize: 26, fontStyle: "italic", fontWeight: 400 }}>No stories yet</Text>
+          <Text style={{ fontSize: 16 }}>Headlines arrive with the next news update.</Text>
         </div>
       ) : null}
       <div style={{ display: stories.length ? "flex" : "none", flex: 1, marginTop: 16 }}>
@@ -92,8 +92,8 @@ export function NewsPage({
             ) : (
               <NoImage width={box.width} height={box.height} kicker={s.kicker} />
             )}
-            <Label size={12} style={{ marginTop: 10 }}>{s.kicker}</Label>
-            <Text style={{ display: "block", fontSize: 19, lineHeight: 1.15, marginTop: 5, lineClamp: 3 }}>{s.title}</Text>
+            <Label size={13} style={{ marginTop: 8 }}>{s.kicker}</Label>
+            <Text style={{ display: "block", fontSize: 19, fontWeight: 600, lineHeight: 1.15, marginTop: 4, lineClamp: 3 }}>{s.title}</Text>
             <Text
               style={{
                 fontSize: BODY_SIZE,
