@@ -1,7 +1,17 @@
 import sharp from "sharp";
 
+/**
+ * Panel output mode. "bw" (1-bit) is live: the frame changes pages with quiet partial refreshes.
+ * "grey" uses the panel's 4-grey mode (smoother text) but every page change becomes a multi-flash
+ * full refresh, which the user rejected on 2026-10-04; it stays available for a future flash-free
+ * grey transition, but only after the user approves it on the glass.
+ */
+export const PANEL_MODE = "bw" as "bw" | "grey";
 /** The panel's four shades in 4-grey mode (Waveshare 7.5" V2): black, dark grey, light grey, white. */
-export const PANEL_LEVELS = [0x00, 0x80, 0xc0, 0xff] as const;
+export const GREY_LEVELS = [0x00, 0x80, 0xc0, 0xff] as const;
+export const PANEL_LEVELS: readonly number[] = PANEL_MODE === "grey" ? GREY_LEVELS : [0x00, 0xff];
+/** 1-bit cut for anti-aliased text: 190 keeps thin serif strokes (verified 2026-10-03). */
+const BW_THRESHOLD = 190;
 
 const nearestLevel = (v: number, levels: readonly number[]) => levels.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
 
@@ -54,7 +64,9 @@ export async function ditherToPng(input: Buffer, width: number, height: number):
     .toBuffer();
 }
 
-const NEAREST = Uint8Array.from({ length: 256 }, (_, v) => PANEL_LEVELS.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a)));
+const NEAREST = Uint8Array.from({ length: 256 }, (_, v) =>
+  PANEL_MODE === "grey" ? GREY_LEVELS.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a)) : v >= BW_THRESHOLD ? 0xff : 0x00,
+);
 
 /**
  * Final pass: flatten a rendered page to the panel's four shades (8-bit greyscale PNG).

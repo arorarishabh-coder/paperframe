@@ -1,11 +1,11 @@
 import "server-only";
-import { ditherToPng } from "@/render/dither";
+import { ditherToPng, PANEL_MODE } from "@/render/dither";
 import { photoBox } from "@/render/pages/photo";
 import { DEFAULT_PROFILE } from "@/render/profile";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Versioned file name: a stored panel from an older dither (1-bit `panel.png`) is redone once. */
-export const PANEL_FILE = "panel-g4.png"; // 4-grey Floyd–Steinberg (2026-10-04)
+export const PANEL_FILE = PANEL_MODE === "grey" ? "panel-g4.png" : "panel-bw.png"; // matches the live panel mode
 
 /**
  * PRD §6: "server downscales, dithers to panel profile, stores" the result. The frame's photo

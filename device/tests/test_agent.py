@@ -53,8 +53,8 @@ def test_auto_advance_partial_and_full_cadence(server, make_agent, clock):
         agent.step()
         kinds.append(display.frames[-1][1])
     assert len(display.frames) - start == 9
-    # Pages carry grey (anti-aliased text), which only a full 4-grey refresh can draw.
-    assert kinds == [False] * 9
+    # 1-bit pages (live mode): seven partial page changes, then a ghost-clearing full one
+    assert kinds == [True] * 7 + [False, True]
     seen = [a["page"] for a in state.acks]
     assert {"home", "weather", "photos", "portfolio", "news"} <= set(seen)
 
@@ -159,7 +159,7 @@ def test_quiet_hours_freeze_pages_clock_ticks_without_flashing(server, make_agen
     assert agent.nav.current_ids()[0] == "weather"
     assert display.frames[-1][1] is False
     agent.handle("page_prev")
-    assert display.frames[-1][1] is False  # grey pages always need a full refresh
+    assert display.frames[-1][1] is True  # counters were reset by that full refresh
 
 
 def _ink(img: Image.Image) -> Image.Image:

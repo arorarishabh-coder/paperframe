@@ -105,7 +105,11 @@ class MockDisplay:
 
 
 class WaveshareDisplay:
-    """Waveshare 7.5" V2 (800×480) via the vendor `waveshare_epd` package, in 4-grey mode.
+    """Waveshare 7.5" V2 (800×480) via the vendor `waveshare_epd` package.
+
+    1-bit pages (the live mode) use exactly the original paths: quiet full-frame partial refreshes
+    for page changes and clock ticks, and the vendor's full refresh when the policy asks for one.
+    Pages with grey (4-grey mode, currently off on the server) use the grey paths below.
 
     The panel is put to sleep after every refresh: this is the vendor's advice to avoid
     damage from sustained high voltage, and it keeps idle power near zero. The image stays
@@ -129,9 +133,18 @@ class WaveshareDisplay:
         if image.size != (self.epd.width, self.epd.height):
             raise ValueError(f"image {image.size} does not match panel {self.epd.width}x{self.epd.height}")
         levels = to_levels(image)
-        partial = _effective_partial(partial, region, has_grey(levels), self.supports_partial)
+        grey = has_grey(levels)
+        partial = _effective_partial(partial, region, grey, self.supports_partial)
         try:
-            if partial and region is not None:
+            if not grey:
+                img = Image.fromarray(levels, "L").convert("1")
+                if partial:
+                    self.epd.init_part()
+                    self.epd.display_Partial(self.epd.getbuffer(img), 0, 0, self.epd.width, self.epd.height)
+                else:
+                    self.epd.init()
+                    self.epd.display(self.epd.getbuffer(img))
+            elif partial and region is not None:
                 # Clock tick: refresh only its window, without a flash. The grey page around it is untouched.
                 self.epd.init_part()
                 self._display_window(levels, align_region(region, self.epd.width))
