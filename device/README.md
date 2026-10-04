@@ -23,7 +23,7 @@ Any GND pin works (e.g. 30, 34, 39). These pins avoid the ones the HAT uses (8, 
    ```bash
    scp -r device pi@paperframe.local:~/
    ssh pi@paperframe.local
-   cd device && sudo ./install.sh https://your-paperframe-url
+   cd device && sudo bash install.sh https://your-paperframe-url   # bash: scp from Windows drops the +x bit
    sudo reboot   # first install only, so SPI is enabled
    ```
 4. The panel shows a **6-digit code**. In the Paperframe app, go to **Device → Claim** and enter it. Within about 10 seconds the frame starts showing your pages.

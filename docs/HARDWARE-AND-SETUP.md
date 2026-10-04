@@ -76,7 +76,7 @@ Your steps:
    ```bash
    scp -r device pi@paperframe.local:~/
    ssh pi@paperframe.local
-   cd device && sudo ./install.sh https://paperframe-ten.vercel.app
+   cd device && sudo bash install.sh https://paperframe-ten.vercel.app
    sudo reboot
    ```
 6. **Claim it.** After the reboot, the panel shows a **6-digit code**. In the app's **Home** page, find the **Frame** card, type the code, and press **Connect frame**. Within about 10 seconds the frame starts showing your pages.
