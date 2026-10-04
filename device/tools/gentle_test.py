@@ -97,6 +97,40 @@ class Panel:
         self.cmd(0x92)
         return dt
 
+    def step1_lut(self, old: np.ndarray, new: np.ndarray, invert_old: bool, invert_new: bool) -> float:
+        """Flash-free B/W partial with register LUTs: GxEPD2_750_T7's charge-balanced partial waveform.
+
+        Changed pixels get one pre-phase toward their old colour, then one drive to the new colour.
+        Unchanged pixels get no drive. No OTP waveform and no temperature trick.
+        """
+        e = self.epd
+        new_black = new < 0xC0
+        old_black = np.where((old == 0x00) | (old == 0xFF), old == 0x00, ~new_black)  # greys: always driven
+        if invert_old:
+            old_black = ~old_black
+        nb = ~new_black if invert_new else new_black
+        e.reset()
+        self.cmd(0x01, 0x07, 0x07, 0x3F, 0x3F)
+        self.cmd(0x00, 0x3F)  # LUT from registers
+        self.cmd(0x61, 800 // 256, 800 % 256, 480 // 256, 480 % 256)
+        self.cmd(0x15, 0x00)
+        self.cmd(0x60, 0x22)
+        self.cmd(0x82, 0x26)  # VCOM DC -2.0 V, as GxEPD2 _Init_Part
+        self.cmd(0x50, 0x39, 0x07)  # N2OCP
+        t1, t2, t3, t4 = 30, 5, 30, 5
+        self.burst(0x20, lut((0x00, t1, t2, t3, t4, 1)))
+        self.burst(0x21, lut((0x00, t1, t2, t3, t4, 1)))  # W->W
+        self.burst(0x22, lut((0x5A, t1, t2, t3, t4, 1)))  # K->W
+        self.burst(0x23, lut((0x84, t1, t2, t3, t4, 1)))  # W->K
+        self.burst(0x24, lut((0x00, t1, t2, t3, t4, 1)))  # K->K
+        self.burst(0x25, lut((0x00, t1, t2, t3, t4, 1)))  # border
+        self.cmd(0x04)
+        self.cfg.delay_ms(100)
+        e.ReadBusy()
+        self.burst(0x10, bits(old_black))  # 1 = black
+        self.burst(0x13, bits(nb))
+        return self.refresh()
+
     def step2_nudge(self, lv: np.ndarray, light: int, dark: int) -> float:
         """Grey nudge: register LUTs, white/black untouched, greys pulsed once."""
         e = self.epd
@@ -132,6 +166,10 @@ def main() -> None:
     ap.add_argument("--cycles", type=int, default=3)
     ap.add_argument("--hold", type=float, default=8.0, help="seconds to look at each page")
     ap.add_argument("--invert-old", action="store_true")
+    ap.add_argument("--invert-new", action="store_true", help="only for --step1 lut")
+    ap.add_argument("--step1", choices=["otp", "lut"], default="otp", help="otp = Waveshare's partial (like the clock); lut = GxEPD2 balanced")
+    ap.add_argument("--only-step1", action="store_true", help="skip the grey nudge")
+    ap.add_argument("--gap", type=float, default=3.0, help="seconds between step 1 and step 2, so you can tell them apart")
     ap.add_argument("--pages", nargs=2, type=Path)
     a = ap.parse_args()
 
@@ -148,8 +186,13 @@ def main() -> None:
         for i in range(a.cycles * 2):
             time.sleep(a.hold)
             nxt = lvs[(i + 1) % 2]
-            t1 = panel.step1_bw(cur, nxt, a.invert_old)
-            t2 = panel.step2_nudge(nxt, a.light, a.dark)
+            t2 = 0.0
+            print(f"transition {i + 1}: STEP 1 (b/w switch) now…", flush=True)
+            t1 = panel.step1_lut(cur, nxt, a.invert_old, a.invert_new) if a.step1 == "lut" else panel.step1_bw(cur, nxt, a.invert_old)
+            if not a.only_step1:
+                time.sleep(a.gap)
+                print(f"transition {i + 1}: STEP 2 (grey nudge) now…", flush=True)
+                t2 = panel.step2_nudge(nxt, a.light, a.dark)
             print(f"transition {i + 1}: step 1 (b/w) {t1:.1f}s, step 2 (grey nudge) {t2:.1f}s")
             cur = nxt
         time.sleep(a.hold)
