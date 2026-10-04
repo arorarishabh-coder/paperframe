@@ -97,3 +97,12 @@ Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
 - [x] `prd-qa` subagent (`.claude/agents/prd-qa.md`): audits against PRD/design/contracts, writes `docs/qa/` reports
 - [ ] Headless QA of every page + preview screenshots
 - [ ] Deploy; claim Pi; success criteria from PRD §13
+
+## Phase 7 — Integrations & features (user picks 2026-10-04)
+- [ ] **7.1 Grey-shaded photos:** dither photo panels to the 4 panel shades instead of 1-bit; re-dither stored photos (RENDER_VERSION bump).
+- [ ] **7.2 Family note board:** short notes typed in the app, shown on the frame.
+- [ ] **7.3 Air quality + pollen:** AQI is already on Weather. US pollen needs Google Pollen API (free monthly tier, billing account); Open-Meteo pollen is Europe-only.
+- [ ] **7.4 Commute:** drive times to 2–3 saved places (user: "several saved places", all day) via a traffic-aware routing API (Google Routes); places set in Settings.
+- [ ] **7.5 Charles Schwab holdings:** user chose the **direct Schwab Trader API** over SnapTrade. Constraints: individual developer app at developer.schwab.com (approval lead time), OAuth with 30-min access and **7-day refresh tokens that can't be extended**, so the user must re-authorise weekly. Needs a re-auth reminder and a "Reconnect Schwab" button. Read-only use; never place orders. Holdings replace the manually entered ones.
+- [ ] **7.6 Morning briefing page:** calendar (needs Google Calendar read-only, which is item 4 of the earlier list), weather, commute and top story in one screen in the morning.
+- Backlog (not picked yet): OTA device updates, offline alerts, Google Calendar, countdowns, big-move alerts, shared lists, Home Assistant, shared albums, easy setup image, battery build, 7.8" 300 dpi panel.
