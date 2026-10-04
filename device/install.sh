@@ -8,8 +8,8 @@ SERVER_URL="${1:-}"
 APP_DIR=/opt/paperframe
 CONF_DIR=/etc/paperframe
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# Waveshare driver revision. After the first successful hardware test, pin this to that commit SHA.
-WAVESHARE_REF="${WAVESHARE_REF:-master}"
+# Waveshare driver revision, pinned to the commit verified on real hardware (Pi 3B + 7.5" V2, 2026-10-03).
+WAVESHARE_REF="${WAVESHARE_REF:-a794fbc39656b0f93938d1ffb3fdc77eaed9e9fc}"
 
 if [[ $EUID -ne 0 ]]; then
   echo "Run with sudo: sudo bash install.sh https://your-paperframe-url" >&2

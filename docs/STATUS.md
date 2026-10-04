@@ -1,4 +1,4 @@
-# Paperframe: status (updated 2026-09-27)
+# Paperframe: status (updated 2026-10-03)
 
 Start here when resuming. Details: `docs/PLAN.md` (checklist), `docs/WORK_LOG.md` (history), `docs/qa/` (audits).
 
@@ -30,7 +30,7 @@ Phase 3 and 4 QA audits are done and fixed (`docs/qa/REMEDIATION-2026-09-27d.md`
 - [x] User added the Vercel URL to Supabase + Google, disabled the Email provider (verified: only Google enabled) and signed in on production. Invite hook: user said done; not verifiable from outside (admin API may bypass it); the DB invite gate holds either way.
 - [x] GitHub: private repo `arorarishabh-coder/paperframe` (pushed 2026-09-29); Actions secrets set; jobs-tick is manual-only
 - [x] Scheduler: Supabase pg_cron every 5 min → `/api/jobs/tick` (0010, Vault secrets). First run 2026-09-29 05:50 UTC → 200. Status: `npm run db:scheduler`
-- Real Pi + Waveshare 7.5" test (driver partial refresh, buttons, lgpio); then pin `WAVESHARE_REF`
+- [x] Real Pi test 2026-10-03: Pi 3B + Waveshare 7.5" V2 + e-Paper HAT Rev2.3 (Display Config B, Interface 0), Raspberry Pi OS Lite, laptop USB power. Register → claim code on glass → claimed → pages cycling; partial refresh, full refresh and push all work. `WAVESHARE_REF` pinned to a794fbc. Not yet tested: physical buttons, quiet hours / night clock overnight, running on a proper 2.5 A supply.
 - PRD §13 success check
 
 ## Environment notes
