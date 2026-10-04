@@ -17,6 +17,11 @@ class RefreshPolicy:
         self._overlay = 0
         self._first = True
 
+    def note_full(self) -> None:
+        """A full refresh happened anyway (grey content always needs one): restart both counters."""
+        self._content = self._overlay = 0
+        self._first = False
+
     def set_full_every(self, n: int) -> None:
         self.full_every = max(1, int(n))
 

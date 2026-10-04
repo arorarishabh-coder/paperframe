@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import satori from "satori";
 import { Resvg } from "@resvg/resvg-js";
 import { getFonts } from "./fonts";
-import { pngDataUri, prepareImage, toOneBit } from "./dither";
+import { pngDataUri, prepareImage, toPanelLevels } from "./dither";
 import { DEFAULT_PROFILE, type PanelProfile } from "./profile";
 import type { HomeData, NewsData, PhotoData, PortfolioData, WeatherData } from "./types";
 import { HomePage } from "./pages/home";
@@ -32,7 +32,7 @@ export type RenderedPage = { png: Buffer; etag: string };
 async function rasterize(element: ReactElement, profile: PanelProfile): Promise<Buffer> {
   const svg = await satori(element, { width: profile.width, height: profile.height, fonts: getFonts() });
   const png = new Resvg(svg, { background: "#ffffff", fitTo: { mode: "original" } }).render().asPng();
-  return toOneBit(Buffer.from(png));
+  return toPanelLevels(Buffer.from(png));
 }
 
 async function buildElement(input: RenderInput, profile: PanelProfile): Promise<ReactElement> {

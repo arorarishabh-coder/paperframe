@@ -3,7 +3,8 @@
 Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
 
 ## Decisions (2026-09-26)
-- Panel: **Waveshare 7.5" V2, 800×480, 1-bit B/W** (partial refresh supported). The profile stays configurable so a 10.3" panel can be added later.
+- Panel: **Waveshare 7.5" V2, 800×480**, driven in its **4-grey mode** since 2026-10-04 (was 1-bit B/W). The profile stays configurable so a 10.3" panel can be added later.
+- Text (user decision 2026-10-04, picked on the real panel from a 2×2 test): **Literata + 4-grey**. Pages snap to 0x00/0x80/0xC0/0xFF so the greys anti-alias text edges; page changes are full 4-grey refreshes; the clock ticks as a 1-bit partial refresh of its window only. Before that (2026-10-03): medium weight, 16px floor, no small italics.
 - Hosting: **Vercel** (Next.js, Node runtime). Scheduled jobs are triggered by a free external cron (GitHub Actions) calling `/api/jobs/*` with `CRON_SECRET`, because Vercel Hobby cron runs only once a day.
 - Storage: **Supabase Storage** (private `photos` bucket, per-user RLS). This replaces Cloudflare R2 (decided 2026-09-26: one fewer account; 1 GB free is ~200+ phone photos). Revisit R2 if the library outgrows it.
 - Design: **`Files/Eink Frame v3.dc.html`** adapted to 800×480. Pages: **Home, Weather, Photo, Portfolio, Briefing** (Health screen dropped — needs iOS).
@@ -46,8 +47,8 @@ Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
 - [ ] INTERIM: claimed frames show **sample** renders; Phase 3 renders per-user live data and marks rows dirty
 
 ## Phase 2 — Renderer (shared by preview + device) ✅ 2026-09-26
-- [x] Panel profile 800×480 1-bit
-- [x] satori → resvg → 1-bit threshold; Floyd–Steinberg dither for photos
+- [x] Panel profile 800×480 (1-bit, then 4-grey from 2026-10-04)
+- [x] satori → resvg → 4-shade snap (`toPanelLevels`); Floyd–Steinberg 1-bit dither for photos
 - [x] Home, Weather, Photo, Portfolio, Briefing templates (from design file)
 - [x] `/api/preview/[page]` (sample data) + `npm run render:samples`
 - [x] Device clock overlay (device side done; geometry in `web/src/render/overlays.json`, attached to items by the sync endpoint in Phase 1b)

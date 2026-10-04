@@ -47,7 +47,7 @@ export function WeatherPage({ data, profile }: { data: WeatherData; profile: Pan
       <div style={{ display: "flex", alignItems: "center", gap: 36, marginTop: 6 }}>
         <Icon name={now.icon} width={120} stroke={2.5} />
         <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
-          <Text style={{ fontSize: 88, fontWeight: 300, lineHeight: 0.85, letterSpacing: -3 }}>{deg(c.temp)}</Text>
+          <Text style={{ fontSize: 80, fontWeight: 300, lineHeight: 0.85, letterSpacing: -3 }}>{deg(c.temp)}</Text>
           <Text style={{ display: "block", fontSize: 22, fontStyle: "italic", fontWeight: 400, marginTop: 6, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {data.outlook}
           </Text>
@@ -60,7 +60,7 @@ export function WeatherPage({ data, profile }: { data: WeatherData; profile: Pan
       <HRule mt={10} mb={6} />
       <div style={{ display: "flex" }}>
         {hourly.map((h, i) => (
-          <div key={i} style={{ display: "flex", flex: 1, flexDirection: "column", alignItems: "center", gap: 3 }}>
+          <div key={i} style={{ display: "flex", flex: 1, flexDirection: "column", alignItems: "center", gap: 2 }}>
             <Text style={{ fontSize: 16 }}>{h.label}</Text>
             <Icon name={describeWeather(h.code, h.isDay).icon} width={26} stroke={1.5} />
             <Text style={{ fontSize: 19 }}>{deg(h.temp)}</Text>
@@ -68,7 +68,7 @@ export function WeatherPage({ data, profile }: { data: WeatherData; profile: Pan
         ))}
       </div>
       <div style={{ display: "flex", marginTop: 3 }}>
-        <Comb temps={hourly.map((h) => h.temp)} width={profile.width - 80} height={14} />
+        <Comb temps={hourly.map((h) => h.temp)} width={profile.width - 80} height={11} />
       </div>
 
       <HRule mt={6} mb={6} />
@@ -81,7 +81,7 @@ export function WeatherPage({ data, profile }: { data: WeatherData; profile: Pan
               flex: 1,
               flexDirection: "column",
               alignItems: "center",
-              gap: 3,
+              gap: 2,
               borderLeft: i ? `${HAIR}px solid ${INK}` : "none",
             }}
           >
@@ -92,7 +92,7 @@ export function WeatherPage({ data, profile }: { data: WeatherData; profile: Pan
               <Text>{deg(d.lo)}</Text>
             </div>
             {/* PRD §5 precip %. Row height is reserved so columns stay aligned when it's dry. */}
-            <Text style={{ fontSize: 16, height: 19 }}>{d.precip >= 10 ? `${Math.round(d.precip)}% rain` : ""}</Text>
+            <Text style={{ fontSize: 16, height: 20, lineHeight: 1.2 }}>{d.precip >= 10 ? `${Math.round(d.precip)}% rain` : ""}</Text>
           </div>
         ))}
       </div>

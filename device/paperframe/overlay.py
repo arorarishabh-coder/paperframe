@@ -18,7 +18,7 @@ THRESHOLD = 190  # same cut as the server renderer, so glyphs match the rest of 
 
 @lru_cache(maxsize=16)
 def font(size: int, weight: int = 400) -> ImageFont.FreeTypeFont:
-    name = "SourceSerif4-500-normal.ttf" if weight >= 500 else "SourceSerif4-400-normal.ttf"
+    name = "Literata-500-normal.ttf" if weight >= 500 else "Literata-400-normal.ttf"  # same files as the server (opsz 12)
     return ImageFont.truetype(str(ASSETS / name), size)
 
 
@@ -86,3 +86,15 @@ def apply_overlays(base: Image.Image, overlays: list[dict[str, Any]], now: datet
 
 def has_clock(overlays: list[dict[str, Any]]) -> bool:
     return any(o.get("kind") == "clock" for o in overlays)
+
+
+def clock_region(overlays: list[dict[str, Any]], width: int) -> tuple[int, int, int, int] | None:
+    """The area a clock tick redraws (union of clock boxes), x widened to byte boundaries."""
+    boxes = [tuple(int(v) for v in o["box"]) for o in overlays if o.get("kind") == "clock" and len(o.get("box", ())) == 4]
+    if not boxes:
+        return None
+    x0 = min(b[0] for b in boxes)
+    y0 = min(b[1] for b in boxes)
+    x1 = max(b[0] + b[2] for b in boxes)
+    y1 = max(b[1] + b[3] for b in boxes)
+    return (x0 // 8 * 8, y0, min(width, -(-x1 // 8) * 8), y1)

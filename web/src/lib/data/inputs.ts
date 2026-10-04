@@ -15,7 +15,7 @@ import { describeWeather } from "@/render/weather-codes";
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r6"; // r6: crisp-text pass on all pages (medium default, 16px floor, no small italics)
+const RENDER_VERSION = "r7"; // r7: Literata + 4-grey output (user pick on the real panel)
 
 export type PageItem = { page: PageType; item_id: string; hash: string; build: () => Promise<RenderInput> };
 

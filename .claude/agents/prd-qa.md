@@ -32,9 +32,9 @@ If a command fails, capture the error output. A failing check is at least P1.
 
 ### 3. Visual inspection
 Read every `web/out/*.png` image. For each page, compare it against the matching design screen (Home, Photo, Weather, Portfolio, Briefing) and against the PRD's page requirements. Check:
-- Text is legible at 1-bit; no clipped or overlapping text; nothing runs off the edge.
+- Text is legible in the panel's 4 shades (0x00/0x80/0xC0/0xFF only; any other value is a defect); no clipped or overlapping text; nothing runs off the edge.
 - Small glyphs survive (° % ▲ ▼, 12–13px labels). Crop and enlarge suspicious areas with sharp or Pillow (nearest-neighbour) into `docs/qa/img/`, and look at the crops.
-- The design system (per CLAUDE.md): Source Serif 4 only, 1px hairlines, tracked caps labels, outline icons, dithered photos, no grey/colour/shadows/gradients.
+- The design system (per CLAUDE.md): Literata only, 1px hairlines, tracked caps labels, outline icons, dithered photos; grey only on anti-aliased edges (never fills), no colour/shadows/gradients; medium weight under 24px, 16px floor (13px tracked caps), italics only at 20px+.
 
 ### 4. PRD traceability matrix
 Walk PRD §4–§13 requirement by requirement. For each, give one status:

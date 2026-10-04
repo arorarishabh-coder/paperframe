@@ -6,7 +6,7 @@ Start here when resuming. Details: `docs/PLAN.md` (checklist), `docs/WORK_LOG.md
 | Phase | What | Proof |
 |---|---|---|
 | 0 Governance | PRD, plan, CLAUDE.md rules, data contracts, `prd-qa` QA subagent | — |
-| 2 Renderer | 5 panel pages (Home, Weather, Photo, Portfolio, Briefing) from the design file, 800×480 1-bit; rain %, sparkline, headlines restored per user | `npm run render:stress` (11 PNGs, strict 0/255) |
+| 2 Renderer | 5 panel pages (Home, Weather, Photo, Portfolio, Briefing) from the design file, 800×480, Literata in the panel's 4 shades (since 2026-10-04); rain %, sparkline, headlines restored per user | `npm run render:stress` (11 PNGs, only 0x00/0x80/0xC0/0xFF) |
 | 5 Pi agent | `device/`: register/claim/sync/cache/nav/refresh policy/clock overlay/quiet hours/buttons, systemd + install.sh | `python -m pytest` 35/35 |
 | 1 Foundation | Google sign-in, app shell (nav + phone tabs), PWA (manifest, icons, SW, offline), security headers | Real sign-in verified |
 | 1 Database | Supabase (us-west-2) migrations 0001–0004 applied: 12 tables + RLS, private `photos` + `renders` buckets, ownership constraints, rate limits, invite list | `npm run db:rls-check` 58/58 |

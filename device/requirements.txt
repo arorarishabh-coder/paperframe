@@ -1,4 +1,5 @@
-# Installed by install.sh. On the Pi, Pillow/requests/gpiozero/spidev come from apt (python3-*),
+# Installed by install.sh. On the Pi, Pillow/requests/numpy/gpiozero/spidev come from apt (python3-*),
 # and the Waveshare driver comes from the vendor repo (see install.sh).
 Pillow>=9.4
+numpy>=1.24
 requests>=2.28

@@ -20,7 +20,7 @@ from .cache import ImageCache, InvalidImage
 from .config import AgentConfig
 from .display import Display
 from .navigator import Navigator, parse_nav_config, parse_pages
-from .overlay import apply_overlays, has_clock
+from .overlay import apply_overlays, clock_region, has_clock
 from .quiet import in_quiet_hours
 from .refresh import RefreshPolicy
 from .screens import claim_screen, message_screen
@@ -295,7 +295,12 @@ class Agent:
         full = self.policy.decide("content" if content_changed else "overlay", force_full, allow_full=not clock_only)
         if not self.display.supports_partial:
             full = True
-        self.display.show(image, partial=not full)
+        # A clock-only change refreshes just the clock window: no flash, and the grey page around it stays.
+        region = None if content_changed else clock_region(item.overlays, self.cfg.width)
+        did_full = self.display.show(image, partial=not full, region=region)
+        if did_full and not full:
+            self.policy.note_full()  # the display upgraded it (grey page): don't stack a ghost-clearing flash on top
+        full = did_full
         self.on_glass = (key, minute)
         log.info("showing %s/%s (%s, %s refresh)", page.type, item.id, reason, "full" if full else "partial")
 

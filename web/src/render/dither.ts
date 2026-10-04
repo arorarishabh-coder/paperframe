@@ -50,12 +50,20 @@ export async function ditherToPng(input: Buffer, width: number, height: number):
     .toBuffer();
 }
 
-/** Final pass: flatten a rendered page to a 2-colour PNG. */
-export async function toOneBit(png: Buffer, threshold = 190): Promise<Buffer> {
-  return sharp(png)
-    .flatten({ background: "#ffffff" })
-    .grayscale()
-    .threshold(threshold)
-    .png({ palette: true, colours: 2, dither: 0, compressionLevel: 9 })
+/** The panel's four shades in 4-grey mode (Waveshare 7.5" V2): black, dark grey, light grey, white. */
+export const PANEL_LEVELS = [0x00, 0x80, 0xc0, 0xff] as const;
+const NEAREST = Uint8Array.from({ length: 256 }, (_, v) => PANEL_LEVELS.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a)));
+
+/**
+ * Final pass: flatten a rendered page to the panel's four shades (8-bit greyscale PNG).
+ * Anti-aliased text edges land on the two greys, which is what makes text read smoothly on the
+ * glass (user's on-panel test 2026-10-04). Photos and dot-pattern tones are already 0/255 and pass through.
+ */
+export async function toPanelLevels(png: Buffer): Promise<Buffer> {
+  const { data, info } = await sharp(png).flatten({ background: "#ffffff" }).grayscale().raw().toBuffer({ resolveWithObject: true });
+  const out = new Uint8Array(data.length);
+  for (let i = 0; i < data.length; i++) out[i] = NEAREST[data[i]];
+  return sharp(Buffer.from(out), { raw: { width: info.width, height: info.height, channels: 1 } })
+    .png({ compressionLevel: 9 })
     .toBuffer();
 }

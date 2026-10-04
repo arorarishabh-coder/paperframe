@@ -4,7 +4,7 @@ E-ink frame (Pi + Waveshare 7.5" 800×480 B/W) + Next.js PWA. Spec: `docs/PRD.md
 
 ## Layout
 - `web/` — Next.js (App Router, TS) on Vercel. PWA + APIs + job endpoints + renderer. Photos and panel bitmaps live in Supabase Storage (no Cloudflare).
-- `web/src/render/` — the ONLY page renderer (satori → resvg → sharp 1-bit). Pages: home, weather, photos, portfolio, news. `npm run render:samples` writes `out/*.png` for QA. Used by both PWA preview and device sync. Never fork it.
+- `web/src/render/` — the ONLY page renderer (satori → resvg → sharp, snapped to the panel's 4 shades). Pages: home, weather, photos, portfolio, news. `npm run render:samples` writes `out/*.png` for QA. Used by both PWA preview and device sync. Never fork it.
 - `device/` — Python 3.11 agent for Raspberry Pi OS Lite (systemd). Displays PNGs only; no layout, no AI, no third-party API calls.
 - `supabase/migrations/` — schema + RLS. Contracts in `docs/CONTRACTS.md`.
 
@@ -13,7 +13,7 @@ E-ink frame (Pi + Waveshare 7.5" 800×480 B/W) + Next.js PWA. Spec: `docs/PRD.md
 - Secrets only in env vars (`.env.local`, Vercel env). Never commit keys; `.env*` is gitignored.
 - AI calls server-side only (Anthropic, `claude-haiku-4-5`, the current alias). Cache every AI output (weather brief 6h, news summary by URL, captions persisted).
 - Every user table has RLS `user_id = auth.uid()`. Device endpoints auth via hashed device token, never the user session.
-- Design source of truth: `Files/Eink Frame v3.dc.html` (drawn at 1600×1200; we adapt it to 800×480). Source Serif 4 only, 1px hairline rules, tracked small-caps labels, outline icons, dithered photos, tones from dot patterns — never grey or colour. Crisp-text rules (verified on the real panel 2026-10-03; 124 ppi, 1-bit): text under ~24px is **medium (500)**, the `Page` default; display numerals opt into 400/300 explicitly. Minimum **16px** for text and numbers, **13px** for tracked caps labels. Italic only at **20px+**, with explicit `fontWeight: 400` (the only italic face). Smaller or regular-weight text quantises into uneven 1–2px strokes. The 1-bit threshold stays 190: lower thresholds break thin strokes. Bump `RENDER_VERSION` (web/src/lib/data/inputs.ts) after any layout change.
+- Design source of truth: `Files/Eink Frame v3.dc.html` (drawn at 1600×1200; we adapt it to 800×480). **Literata** only (e-reader serif, static opsz-12 instances in `web/assets/fonts`, SIL OFL; user picked it on the real panel 2026-10-04 over Source Serif 4), 1px hairline rules, tracked small-caps labels, outline icons, dithered photos, tones from dot patterns, never colour. **4-grey output** (user choice 2026-10-04): pages are snapped to the panel's shades 0x00/0x80/0xC0/0xFF (`toPanelLevels`), so the two greys anti-alias text edges. Grey is for edge smoothing only, never fills; tones stay dot patterns. Grey forces a full refresh on every page change; only the clock window updates partially (1-bit). Crisp-text rules (124 ppi): text under ~24px is **medium (500)**, the `Page` default; display numerals opt into 400/300 explicitly. Minimum **16px** for text and numbers, **13px** for tracked caps labels. Italic only at **20px+**, with explicit `fontWeight: 400` (the only italic face). Bump `RENDER_VERSION` (web/src/lib/data/inputs.ts) after any layout change.
 - Captions: never reuse a caption for the same user (unique constraint in `caption_history`).
 - Portfolio is not advice; disclaimer on PWA only.
 

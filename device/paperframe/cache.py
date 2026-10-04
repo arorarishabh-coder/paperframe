@@ -51,8 +51,8 @@ class ImageCache:
 
     def get(self, etag: str) -> Image.Image:
         with Image.open(self._path(etag)) as img:
-            # Pages arrive as strict 0/255 PNGs; the midpoint cut just normalises the mode to 1-bit.
-            return img.convert("L").point(lambda v: 255 if v >= 128 else 0).convert("1")
+            # Pages arrive in the panel's four shades; keep them as greyscale (display.py snaps to levels).
+            return img.convert("L")
 
     def prune(self, keep: set[str]) -> int:
         removed = 0

@@ -147,7 +147,7 @@ def png(w=800, h=480) -> bytes:
 def test_cache_validates(tmp_path):
     c = ImageCache(tmp_path, 800, 480)
     c.put("abc", png())
-    assert c.has("abc") and c.get("abc").mode == "1"
+    assert c.has("abc") and c.get("abc").mode == "L"
     with pytest.raises(InvalidImage):
         c.put("small", png(400, 240))
     with pytest.raises(InvalidImage):
@@ -179,3 +179,85 @@ def test_config_refuses_cleartext_remote_server(tmp_path, monkeypatch):
     assert load(cfg).server_url == "http://127.0.0.1:8787"
     cfg.write_text('server_url = "https://paperframe.example.com"\n')
     assert load(cfg).server_url == "https://paperframe.example.com"
+
+
+def _vendor_getbuffer_4gray(image, width, height):
+    """Verbatim logic of waveshare_epd.epd7in5_V2.getbuffer_4Gray (commit a794fbc), for comparison."""
+    buf = [0xFF] * (int(width / 4) * height)
+    px = image.convert("L").load()
+    i = 0
+    for y in range(height):
+        for x in range(width):
+            if px[x, y] == 0xC0:
+                px[x, y] = 0x80
+            elif px[x, y] == 0x80:
+                px[x, y] = 0x40
+            i += 1
+            if i % 4 == 0:
+                buf[int((x + (y * width)) / 4)] = (px[x - 3, y] & 0xC0) | (px[x - 2, y] & 0xC0) >> 2 | (px[x - 1, y] & 0xC0) >> 4 | (px[x, y] & 0xC0) >> 6
+    return buf
+
+
+def test_fast_4gray_buffer_matches_the_vendor_driver():
+    import random
+
+    from paperframe.display import buffer_4gray, to_levels
+
+    w, h = 64, 24
+    img = Image.new("L", (w, h))
+    rnd = random.Random(7)
+    img.putdata([rnd.choice((0x00, 0x80, 0xC0, 0xFF)) for _ in range(w * h)])
+    assert buffer_4gray(to_levels(img)) == _vendor_getbuffer_4gray(img.copy(), w, h)
+
+
+def test_levels_snap_and_grey_detection():
+    from paperframe.display import has_grey, to_levels
+
+    img = Image.new("L", (8, 1))
+    img.putdata([0, 60, 100, 128, 170, 200, 240, 255])
+    lv = to_levels(img)
+    assert lv.tolist() == [[0, 0, 0x80, 0x80, 0xC0, 0xC0, 0xFF, 0xFF]]  # nearest shade, as the server snaps
+    assert has_grey(lv) and not has_grey(to_levels(Image.new("L", (8, 1), 255)))
+
+
+def test_clock_region_is_byte_aligned_union():
+    from paperframe.overlay import clock_region
+
+    assert clock_region([{"kind": "clock", "box": [581, 36, 219, 52]}], 800) == (576, 36, 800, 88)
+    assert clock_region([], 800) is None
+
+
+def _vendor_display_4gray_planes(buf):
+    """Verbatim bit logic of waveshare_epd.epd7in5_V2.display_4Gray (commit a794fbc): the bytes it sends
+    after commands 0x10 and 0x13, for a getbuffer_4Gray buffer."""
+    planes = []
+    for table in ({0xC0: 0, 0x00: 1, 0x80: 1, 0x40: 0}, {0xC0: 0, 0x00: 1, 0x80: 0, 0x40: 1}):
+        out = []
+        for i in range(len(buf) // 2):
+            temp3 = 0
+            for j in range(2):
+                temp1 = buf[i * 2 + j]
+                for k in range(2):
+                    temp3 |= table[temp1 & 0xC0]
+                    temp3 <<= 1
+                    temp1 <<= 2
+                    temp3 |= table[temp1 & 0xC0]
+                    if j != 1 or k != 1:
+                        temp3 <<= 1
+                    temp1 <<= 2
+            out.append(temp3 & 0xFF)
+        planes.append(bytes(out))
+    return tuple(planes)
+
+
+def test_fast_4gray_planes_match_the_vendor_driver():
+    import random
+
+    from paperframe.display import buffer_4gray, planes_4gray, to_levels
+
+    w, h = 64, 24
+    img = Image.new("L", (w, h))
+    rnd = random.Random(11)
+    img.putdata([rnd.choice((0x00, 0x80, 0xC0, 0xFF)) for _ in range(w * h)])
+    lv = to_levels(img)
+    assert planes_4gray(lv) == _vendor_display_4gray_planes(buffer_4gray(lv))

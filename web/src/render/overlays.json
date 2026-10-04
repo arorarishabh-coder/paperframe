@@ -1,11 +1,11 @@
 {
-  "_comment": "Clock regions the device redraws each minute (docs/CONTRACTS.md). Measured from the 800x480 Home/Photo layouts; if you move the clock in pages/home.tsx or pages/photo.tsx, re-measure and update. Read by the sync endpoint and by device/tools/mock_server.py.",
+  "_comment": "Clock regions the device redraws each minute (docs/CONTRACTS.md). Measured from the 800x480 Home/Photo layouts (Literata, 2026-10-04); if you move the clock in pages/home.tsx or pages/photo.tsx, re-measure and update. Read by the sync endpoint and by device/tools/mock_server.py.",
   "home": [
-    { "kind": "clock", "box": [40, 36, 328, 92], "x": 40, "baseline": 116, "ampm_baseline": 118,
+    { "kind": "clock", "box": [40, 36, 328, 92], "x": 39, "baseline": 125, "ampm_baseline": 118,
       "size": 104, "weight": 500, "tracking": -3, "ampm_size": 24, "ampm_gap": 6, "align": "left" }
   ],
   "photos": [
-    { "kind": "clock", "box": [581, 36, 219, 52], "baseline": 80, "ampm_baseline": 83,
+    { "kind": "clock", "box": [581, 36, 219, 52], "baseline": 84, "ampm_baseline": 83,
       "size": 56, "weight": 500, "tracking": -1, "ampm_size": 17, "ampm_gap": 4, "align": "center" }
   ]
 }
