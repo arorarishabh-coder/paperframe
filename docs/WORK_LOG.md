@@ -106,3 +106,7 @@
 - **0010_scheduler.sql:** pg_cron `paperframe-tick` `*/5` → `private.call_tick()` (security definer, empty search_path) → `net.http_post` with Vault secrets `paperframe_url` and `paperframe_cron_secret` (set by `npm run db:scheduler -- <url>`; nothing secret in git). The first scheduled run → HTTP 200.
 - **Finding:** pg_net functions are owned by supabase_admin and executable by PUBLIC. `postgres` can't revoke that (the revokes in the applied 0010 were no-ops and were removed from the file). Mitigation: the API only serves `public`. rls-check now verifies at the API that net/private/vault/cron are refused (PGRST106), and in SQL that users can't call call_tick, read Vault or see cron.job. **rls-check 80/80.**
 - **Pending:** the scheduler/GitHub rows in `docs/HARDWARE-AND-SETUP.md` (the file was open in Word, which locks it).
+
+## 2026-10-03 — Real-Pi test: flashing the SD card
+- **Issue:** Raspberry Pi Imager v2.0.11 failed with "Access denied error while writing file to disk", even as admin. Diagnosis: card (Realtek PCIe reader, Disk 1, 29 GB) not read-only, no BitLocker/removable-storage policy, Controlled Folder Access off, only Defender installed. **Fix:** `diskpart` → `select disk 1` → `clean`, then the write went through.
+- **Docs:** added that fix to `HARDWARE-AND-SETUP.md` §4, and replaced the stale "check the GitHub Action" row with `npm run db:scheduler` (closes the 09-29 pending item).

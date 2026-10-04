@@ -98,10 +98,11 @@ Wire each button between the listed pin and any ground pin (30, 34 or 39).
 
 | Symptom | Try |
 |---|---|
+| Imager: "Access denied error while writing file to disk" (even as admin) | Windows is holding the card's old partition. In **Terminal (Admin)**: `diskpart` → `list disk` → `select disk N` (the SD card's size, *never* Disk 0) → `clean` → `exit`, then write again. If `clean` fails too, use a USB card reader. |
 | `paperframe.local` not found | Wait 2 more minutes after power-on. If it's still missing, find the Pi's IP address in your router's device list and use `pi@<ip>` instead. |
 | Panel stays blank after the install | Run `journalctl -u paperframe -n 50` on the Pi. Check the ribbon cable's latch and direction, and check the driver board's switches. |
 | Faint ghost images | Normal on e-ink. Every 8th page change does a full (flashing) refresh to clear them. |
 | Need a new claim code | `sudo rm /var/lib/paperframe/state.json && sudo systemctl restart paperframe` |
-| Frame shows old data | Check that the GitHub Action "jobs-tick" is running (repo → Actions tab). |
+| Frame shows old data | Check the scheduler: from `web/`, run `npm run db:scheduler` (Supabase pg_cron calls `/api/jobs/tick` every 5 min). |
 
 More detail on the device software is in `device/README.md`. Project status is in `docs/STATUS.md`.
