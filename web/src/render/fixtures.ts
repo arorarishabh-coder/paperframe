@@ -314,6 +314,73 @@ export function stressInputs(): Record<string, RenderInput> {
         ],
       },
     },
+    day: {
+      type: "day",
+      data: {
+        clock,
+        today: [
+          { time: "All day", title: "Ava's birthday", location: null },
+          { time: "9:00 AM", title: "Team standup", location: "Teams" },
+          { time: "12:30 PM", title: "Lunch with Sam", location: "Cafe Lumen" },
+          { time: "3:00 PM", title: "Quarterly budget review", location: "Room 4B" },
+        ],
+        next: { label: "Tomorrow", events: [{ time: "8:15 AM", title: "Dentist", location: null }] },
+        mail: {
+          tasks: [
+            { task: "Approve Priya's vacation request", from: "Priya", due: "Today" },
+            { task: "Send Q3 numbers to finance", from: "Mark", due: "Fri" },
+            { task: "Sign the school field trip form", from: "Coppell ISD", due: "Oct 12" },
+            { task: "Reply to Sam about the offsite venue", from: "Sam", due: null },
+          ],
+          note: "From 23 emails · 8:30 AM",
+        },
+      },
+    },
+    "day-no-mail": {
+      type: "day",
+      data: {
+        clock,
+        today: [{ time: "9:00 AM", title: "Team standup", location: null }],
+        next: { label: "Tomorrow", events: [{ time: "All day", title: "School holiday", location: null }, { time: "8:15 AM", title: "Dentist", location: "Main St Dental" }] },
+        mail: null,
+      },
+    },
+    "stress-day-busy": {
+      type: "day",
+      data: {
+        clock,
+        today: Array.from({ length: 9 }, (_, i) => ({ time: i ? `${i + 7}:00 AM`.replace(/^1[3-9]|^2\d/, (h) => String(+h - 12)) : "All day", title: i % 2 ? "Quarterly planning review with the whole regional leadership team" : "STANDUP WITH ENGINEERING", location: i % 3 ? "Conference Room B, 4th floor" : null })),
+        next: null,
+        mail: {
+          tasks: Array.from({ length: 6 }, (_, i) => ({ task: i % 2 ? "Review and approve the revised vendor contract terms" : "Call back", from: i % 2 ? "Margaret Wilkinson" : "Bob", due: i % 3 ? "Tomorrow" : null })),
+          note: "From 40 emails · 10:30 AM",
+        },
+      },
+    },
+    "stress-day-edges": {
+      type: "day",
+      data: {
+        clock,
+        today: [
+          { time: "Until 12:30 PM", title: "Offsite with the leadership team", location: "Gaylord Texan Resort, Grapevine" },
+          { time: "Until 11:45 AM", title: "Conference", location: null },
+          { time: "All day", title: "Vacation", location: null },
+          { time: "Until 5:00 PM", title: "Jury duty", location: "George Allen Courts Building" },
+          { time: "4:30 PM", title: "Pick up Ava", location: null },
+          { time: "6:00 PM", title: "Dinner", location: null },
+        ],
+        next: null,
+        mail: {
+          tasks: [
+            { task: "Approve the vendor contract", from: "Margaret Wilkinson-Wu", due: "Tomorrow" },
+            { task: "Sign form", from: "verylongsendernamewithoutanyspaces@contoso", due: "Wednesday" },
+            { task: "Reply about Friday", from: "Coppell ISD Transportation", due: "Oct 12" },
+          ],
+          note: "From 40 emails · 10:30 AM",
+        },
+      },
+    },
+    "stress-day-empty": { type: "day", data: { clock, today: [], next: null, mail: { tasks: [], note: "From 3 emails · 7:00 AM" } } },
     "stress-agenda-quiet": { type: "agenda", data: { clock, days: [{ label: "Today", events: [] }, { label: "Tomorrow", events: [{ time: "9:00 AM", title: "Dentist", location: null }] }] } },
     "stress-reminders-empty": { type: "reminders", data: { clock, list: "Groceries", updated: "7:05 AM", items: [] } },
     "stress-morning-sparse": {

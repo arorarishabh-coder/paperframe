@@ -7,8 +7,10 @@ import { AccountCard, PeopleCard } from "./cards";
 import { PlacesCard, type PlaceStatus } from "./places-card";
 import { IphoneCard, type IphoneStatus } from "./iphone-card";
 import { routesConfigured } from "@/lib/data/commute";
-import { MAX_FEEDS } from "@/lib/data/calendar";
-import { CalendarCard, type CalendarStatus } from "./calendar-card";
+import { accessFor, getLink } from "@/lib/data/calendar";
+import { configured, PROVIDERS, PROVIDER_NAMES, ReconnectError } from "@/lib/data/oauth";
+import { listCalendars } from "@/lib/data/remote-calendars";
+import { ConnectedCard, type AccountStatus } from "./connected-card";
 import ui from "../ui.module.css";
 
 export const metadata = { title: "Settings · Paperframe" };
@@ -55,13 +57,36 @@ export default async function SettingsPage() {
     list: rl ? `${(rl.items as unknown[]).length} open in ${rl.list_name}` : null,
   };
 
-  // Calendars: feeds are server-only (the links are secrets); only label, source and status reach the page.
-  const { data: feedRows } = await createAdminClient().from("calendar_feeds").select("id, label, url, last_ok_at, last_error").eq("user_id", user.id).order("created_at");
-  const { data: evRows } = await supabase.from("calendar_events").select("feed_id");
-  const counts = new Map<string, number>();
-  for (const e of evRows ?? []) counts.set(e.feed_id, (counts.get(e.feed_id) ?? 0) + 1);
-  const sourceOf = (u: string) => (new URL(u).hostname.endsWith("google.com") ? "Google" : new URL(u).hostname.endsWith("icloud.com") ? "iCloud" : "Outlook");
-  const calendars: CalendarStatus[] = (feedRows ?? []).map((f) => ({ id: f.id, label: f.label, source: sourceOf(f.url), events: counts.get(f.id) ?? 0, synced: f.last_ok_at ? fmt(f.last_ok_at) : null, error: f.last_error }));
+  // Connected accounts (tokens are server-only). Both providers load in parallel, and a slow or
+  // failing provider gives up after 8 s with a message instead of holding the page.
+  const admin = createAdminClient();
+  const deadline = <T,>(ms: number, work: Promise<T>) => Promise.race([work, new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
+  const accounts: AccountStatus[] = await Promise.all(
+    PROVIDERS.map(async (p): Promise<AccountStatus> => {
+      const [link, { data: meta }, { data: feeds }] = await Promise.all([
+        getLink(user.id, p),
+        admin.from("oauth_links").select("last_ok_at, last_error").eq("user_id", user.id).eq("provider", p).maybeSingle(),
+        admin.from("calendar_feeds").select("remote_id, label, last_error").eq("user_id", user.id).eq("kind", p),
+      ]);
+      const on = new Map((feeds ?? []).map((f) => [f.remote_id as string, f]));
+      let calendars: AccountStatus["calendars"] = (feeds ?? []).map((f) => ({ id: f.remote_id as string, name: f.label as string, primary: false, on: true, error: (f.last_error as string | null) ?? null }));
+      let error = meta?.last_error ?? null;
+      if (link) {
+        try {
+          const live = await deadline(8000, (async () => listCalendars(p, await accessFor(link)))());
+          calendars = live.map((c) => ({ id: c.id, name: c.name, primary: c.primary, on: on.has(c.id), error: (on.get(c.id)?.last_error as string | null) ?? null }));
+          // Switched on here but gone at the provider: still listed, so it can be switched off.
+          for (const f of feeds ?? []) if (!live.some((c) => c.id === f.remote_id)) calendars.push({ id: f.remote_id as string, name: f.label as string, primary: false, on: true, error: "No longer in this account" });
+        } catch (e) {
+          error = e instanceof ReconnectError ? e.message : "Couldn't load your calendars just now. The ones already on keep updating.";
+        }
+      }
+      return { provider: p, name: PROVIDER_NAMES[p], configured: configured(p), email: link?.account_email ?? null, mail: !!link?.mail_enabled, synced: meta?.last_ok_at ? fmt(meta.last_ok_at) : null, error, calendars };
+    }),
+  );
+  const mailOn = accounts.some((a) => a.provider === "microsoft" && a.mail);
+  const { data: mt } = mailOn ? await supabase.from("mail_tasks").select("tasks, updated_at, mail_count").maybeSingle() : { data: null };
+  const mailStatus = mt ? `${(mt.tasks as unknown[]).length} tasks from ${mt.mail_count} emails · ${fmt(mt.updated_at)}` : null;
 
   return (
     <div className={ui.page}>
@@ -90,7 +115,7 @@ export default async function SettingsPage() {
         }}
         timezones={Intl.supportedValuesOf("timeZone")}
       />
-      <CalendarCard feeds={calendars} max={MAX_FEEDS} />
+      <ConnectedCard accounts={accounts} mailStatus={mailStatus} />
       <PlacesCard home={home} places={placeStatus} connected={routesConfigured()} />
       <IphoneCard status={iphone} />
       {isAdmin ? <PeopleCard ownerEmail={user.email ?? ""} invites={invites} /> : null}

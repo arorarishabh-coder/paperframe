@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { RenderInput } from "@/render";
-import type { AgendaData, Clock, CommuteData, HomeData, MorningData, NewsData, NotesData, Now, PageType, PortfolioData, RemindersData } from "@/render/types";
+import type { AgendaData, DayData, Clock, CommuteData, HomeData, MorningData, NewsData, NotesData, Now, PageType, PortfolioData, RemindersData } from "@/render/types";
 import { noteWhen } from "@/lib/notes-text";
 import { loadDoodle } from "@/lib/doodle";
 import { NEWS_SOURCES } from "@/lib/news-sources";
@@ -17,7 +17,7 @@ import { describeWeather } from "@/render/weather-codes";
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r16"; // r16: drawings on Notes
+const RENDER_VERSION = "r17"; // r17: My Day page
 
 /** The morning briefing is on the frame from 5 AM until 9 AM, local time (7.6). */
 const MORNING_FROM = 5;
@@ -381,6 +381,17 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
       .sort((a, b) => a.sort - b.sort)
       .map(({ time, title, location }) => ({ time, title, location })),
   }));
+  // ---------------------------------------------------------------- My Day: today + email tasks
+  const { data: msLink } = await db.from("oauth_links").select("mail_enabled").eq("user_id", uid).eq("provider", "microsoft").maybeSingle();
+  const { data: mt } = msLink?.mail_enabled ? await db.from("mail_tasks").select("tasks, mail_count, updated_at").eq("user_id", uid).maybeSingle() : { data: null };
+  const mail: DayData["mail"] = mt
+    ? { tasks: (mt.tasks as NonNullable<DayData["mail"]>["tasks"]) ?? [], note: `From ${mt.mail_count} email${mt.mail_count === 1 ? "" : "s"} · ${hm(mt.updated_at as string)}` }
+    : null;
+  const nextDay = agendaDays.slice(1).find((d) => d.events.length) ?? null;
+  if (agendaDays[0].events.length || mail?.tasks.length) {
+    const day: DayData = { clock: clockOnly, today: agendaDays[0].events, next: nextDay, mail };
+    items.push({ page: "day", item_id: "day", hash: fingerprint({ today: day.today, next: day.next, tasks: mail?.tasks, dateKey }), build: async () => ({ type: "day", data: day }) });
+  }
   const todayEvents = agendaDays[0].events.map((e) => ({ time: e.time, title: e.title }));
   if (agendaDays.some((d) => d.events.length)) {
     const data: AgendaData = { clock: clockOnly, days: agendaDays };

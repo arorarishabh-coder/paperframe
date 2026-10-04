@@ -9,12 +9,25 @@ const CHARS = 21; // conservative chars per line for a 19px title in a column
 
 type Ev = AgendaData["days"][number]["events"][number];
 const LOC_CHARS = 26; // 16px location line (conservative)
-const rowHeight = (e: Ev) => Math.min(3, wrapLines(e.title, CHARS)) * 23 + (e.location ? 20 : 0) + 10;
+const timeLines = (t: string) => (t.startsWith("Until ") ? 2 : 1); // "Until 12:30 PM" takes two lines at 86px
+const rowHeight = (e: Ev) => Math.max(Math.min(3, wrapLines(e.title, CHARS)) * 23 + (e.location ? 20 : 0), timeLines(e.time) * 21) + 10;
 
 /**
  * Fill a column in order by estimated height and stop at the first row that doesn't fit; everything
  * after it is counted in "and N more". Never skips ahead, so a hidden day can't look free.
  */
+
+/** "Until 12:30 PM" goes on two deliberate lines ("Until" / "12:30 PM"); other times on one. */
+function TimeCell({ time }: { time: string }) {
+  const until = time.startsWith("Until ") ? time.slice(6) : null;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", width: 86, flexShrink: 0 }}>
+      <Text style={{ fontSize: 17, fontWeight: 600, lineHeight: 1.2 }}>{until ? "Until" : time}</Text>
+      {until ? <Text style={{ fontSize: 17, fontWeight: 600, lineHeight: 1.2 }}>{until}</Text> : null}
+    </div>
+  );
+}
+
 function fit(days: AgendaData["days"]) {
   const out: { label: string; events: Ev[] }[] = [];
   let used = 0;
@@ -48,7 +61,7 @@ function fit(days: AgendaData["days"]) {
 function Row({ e }: { e: Ev }) {
   return (
     <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
-      <Text style={{ width: 86, flexShrink: 0, fontSize: 17, fontWeight: 600 }}>{e.time}</Text>
+      <TimeCell time={e.time} />
       <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
         <Text style={{ display: "block", fontSize: 19, lineHeight: 1.2, lineClamp: 3, wordBreak: "break-word" }}>{fitWords(e.title, CHARS, 3)}</Text>
         {e.location ? <Text style={{ display: "block", fontSize: 16, marginTop: 2, lineClamp: 1, wordBreak: "break-word" }}>{fitWords(e.location, LOC_CHARS, 1)}</Text> : null}

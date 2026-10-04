@@ -1,4 +1,4 @@
-export type PageType = "morning" | "agenda" | "home" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders";
+export type PageType = "morning" | "agenda" | "day" | "home" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders";
 
 export type WeatherIcon = "clear" | "clear-night" | "partly" | "cloudy" | "fog" | "drizzle" | "rain" | "snow" | "storm";
 
@@ -65,6 +65,14 @@ export type MorningData = {
   note: { body: string; byline: string } | null;
   sleep: { asleep: string; detail: string } | null; // last night, from the iPhone shortcut
   today: { time: string; title: string }[]; // today's calendar events, height-fitted on the page; time "All day", "9:00 AM" or "Until 5:00 PM"
+};
+
+/** My Day: today's events + the AI's to-dos from email (or, without email, what's coming up next). */
+export type DayData = {
+  clock: Clock;
+  today: { time: string; title: string; location: string | null }[];
+  next: { label: string; events: { time: string; title: string; location: string | null }[] } | null; // e.g. "Tomorrow"
+  mail: { tasks: { task: string; from: string; due: string | null }[]; note: string } | null; // note: "From 14 emails · 8:30 AM"
 };
 
 export type AgendaData = {

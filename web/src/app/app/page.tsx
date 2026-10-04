@@ -10,7 +10,7 @@ import styles from "./home.module.css";
 
 export const metadata = { title: "Home · Paperframe" };
 
-const LABELS: Record<string, string> = { morning: "Morning", agenda: "Agenda", home: "Home", weather: "Weather", photos: "Photo", portfolio: "Portfolio", news: "Briefing", notes: "Notes", commute: "Commute", reminders: "Reminders" };
+const LABELS: Record<string, string> = { morning: "Morning", agenda: "Agenda", day: "My Day", home: "Home", weather: "Weather", photos: "Photo", portfolio: "Portfolio", news: "Briefing", notes: "Notes", commute: "Commute", reminders: "Reminders" };
 
 export default async function Home() {
   const { supabase, user } = await requirePageUser();
