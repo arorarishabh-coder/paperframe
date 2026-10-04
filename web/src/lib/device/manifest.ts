@@ -7,7 +7,7 @@ import type { Settings } from "@/lib/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureRendered, type RenderedItem } from "./render-store";
 
-const PAGE_TYPES: PageType[] = ["home", "weather", "photos", "portfolio", "news", "notes"];
+const PAGE_TYPES: PageType[] = ["home", "weather", "photos", "portfolio", "news", "notes", "commute"];
 const hhmm = (t: string | null) => (t ? t.slice(0, 5) : null);
 const STALE_MS = 10 * 60 * 1000;
 

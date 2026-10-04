@@ -1,4 +1,4 @@
-export type PageType = "home" | "weather" | "photos" | "portfolio" | "news" | "notes";
+export type PageType = "home" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute";
 
 export type WeatherIcon = "clear" | "clear-night" | "partly" | "cloudy" | "fog" | "drizzle" | "rain" | "snow" | "storm";
 
@@ -54,6 +54,13 @@ export type PortfolioData = {
   holdings: { symbol: string; name: string; value: number; changePct: number }[]; // 8
   headlines: string[]; // up to 2 market headlines (PRD §7)
   note: string; // data provenance, e.g. "Closing prices · Finnhub" — written by the quotes job
+};
+
+export type CommuteData = {
+  clock: Clock;
+  updated: string; // "7:40 AM"
+  from: string; // home label, e.g. "Home"
+  rows: { label: string; minutes: number; typical: number; via: string | null; distance: string }[]; // up to 3
 };
 
 export type NotesData = {

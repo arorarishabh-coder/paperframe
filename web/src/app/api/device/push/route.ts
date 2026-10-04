@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isAllowed, NOT_INVITED } from "@/lib/access";
 import { allow } from "@/lib/device/rate-limit";
 
-const PAGES = ["home", "weather", "photos", "portfolio", "news", "notes"];
+const PAGES = ["home", "weather", "photos", "portfolio", "news", "notes", "commute"];
 
 export const runtime = "nodejs";
 

@@ -85,3 +85,11 @@ settings · devices · photos · caption_history · portfolio_lots · quotes · 
 - Fully AI-written for the frame: `news_items.frame_title` (at most 44 characters) and `extract` (at most 130 characters, whole sentences) are sized to the column, so the frame never shows "…". If the model overshoots, it is asked to rewrite, up to twice, with the measured length. Text is never cut mid-sentence, and a stub ending ("…on a Tel.") falls back to the first full sentence.
 - Manifest page field `rotate_on_visit` (true for `news`): the device shows the **next** screen of three stories each time the page comes round in the rotation (and on button or Show-on-frame arrival). Older agents ignore it.
 
+## Commute (7.4, 2026-10-04)
+- `places` (RLS owner-only + invite gate): one `home` plus up to 3 `place` rows (`label` 1 to 20 characters, `address`). Home addresses are visible only to the owner. The frame only ever gets the labels.
+- `commute_times` (owner read, server write): the latest drive per place, with `minutes` (traffic), `typical_minutes` (no traffic), `distance_m`, `via` and `error` (an address problem, shown in Settings only).
+- Job `commute`: Google Routes `computeRoutes` with `TRAFFIC_AWARE` (the Pro SKU; env `GOOGLE_MAPS_API_KEY`, server-only, sent in a header). It runs every 20 min from 6 AM to 10 PM in the owner's time zone, for invited users with the page on, with a 15-min floor per place. Key, quota and billing errors keep the last good times; only address errors are stored as `error`.
+- **Hard cap:** every lookup, including Settings checks, first takes one call from `use_api('routes-pro', 4800)` (migration 0016, atomic, server-only). That stays under Google's 5,000 free calls a month; at the cap, lookups stop until the next month.
+- Settings save changes only what changed: an unchanged address keeps its row and drive time, and only new or changed routes are looked up.
+- Frame page `commute`: up to 3 rows, shown only while times are fresher than 90 min, so it drops out overnight.
+

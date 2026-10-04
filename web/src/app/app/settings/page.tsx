@@ -4,6 +4,8 @@ import { NEWS_SOURCES } from "@/lib/news-sources";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { SettingsForm } from "./settings-form";
 import { AccountCard, PeopleCard } from "./cards";
+import { PlacesCard, type PlaceStatus } from "./places-card";
+import { routesConfigured } from "@/lib/data/commute";
 import ui from "../ui.module.css";
 
 export const metadata = { title: "Settings · Paperframe" };
@@ -18,6 +20,25 @@ export default async function SettingsPage() {
   if (!s) throw new Error("Couldn't load your settings.");
   const disabled = new Set((prefs ?? []).filter((p) => !p.enabled).map((p) => p.source));
   const invites = isAdmin ? ((await createAdminClient().from("allowed_emails").select("email, note").order("added_at")).data ?? []) : [];
+
+  const { data: placeRows } = await supabase.from("places").select("id, kind, label, address").order("position");
+  const { data: times } = await supabase.from("commute_times").select("place_id, minutes, via, error, fetched_at");
+  const timeOf = new Map((times ?? []).map((t) => [t.place_id, t]));
+  const homeRow = (placeRows ?? []).find((p) => p.kind === "home");
+  const home = { label: homeRow?.label ?? "Home", address: homeRow?.address ?? "" };
+  const placeStatus: PlaceStatus[] = (placeRows ?? [])
+    .filter((p) => p.kind === "place")
+    .map((p) => {
+      const t = timeOf.get(p.id);
+      return {
+        label: p.label,
+        address: p.address,
+        minutes: t?.minutes ?? null,
+        via: t?.via ?? null,
+        error: t?.error ?? null,
+        when: t?.fetched_at ? new Intl.DateTimeFormat("en-US", { timeZone: s.timezone, hour: "numeric", minute: "2-digit" }).format(new Date(t.fetched_at)) : null,
+      };
+    });
 
   return (
     <div className={ui.page}>
@@ -46,6 +67,7 @@ export default async function SettingsPage() {
         }}
         timezones={Intl.supportedValuesOf("timeZone")}
       />
+      <PlacesCard home={home} places={placeStatus} connected={routesConfigured()} />
       {isAdmin ? <PeopleCard ownerEmail={user.email ?? ""} invites={invites} /> : null}
       <AccountCard email={user.email ?? ""} />
     </div>

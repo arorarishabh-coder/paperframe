@@ -110,6 +110,19 @@ export function sampleInputs(): Record<string, RenderInput> {
         ).map(([symbol, name, value, changePct]) => ({ symbol, name, value, changePct })),
       },
     },
+    commute: {
+      type: "commute",
+      data: {
+        clock,
+        updated: "7:40 AM",
+        from: "Home",
+        rows: [
+          { label: "Office", minutes: 24, typical: 18, via: "I-635 W", distance: "14.2 mi" },
+          { label: "School", minutes: 9, typical: 8, via: "Denton Tap Rd", distance: "3.1 mi" },
+          { label: "Gym", minutes: 12, typical: 11, via: "S Belt Line Rd", distance: "5.6 mi" },
+        ],
+      },
+    },
     notes: {
       type: "notes",
       data: {
@@ -211,6 +224,15 @@ export function stressInputs(): Record<string, RenderInput> {
           title: "Wildfire Moves Toward Homes Near Highway W",
           body: "Wardens warned on Monday that dry winds would push the WWII-era blaze toward mountain homes and ordered more crews in by nightfall.",
         })),
+      },
+    },
+    "stress-commute-1": {
+      type: "commute",
+      data: {
+        clock,
+        updated: "10:58 PM",
+        from: "Home",
+        rows: [{ label: "Grandma's house", minutes: 128, typical: 95, via: "Dallas North Tollway and President George Bush Turnpike W", distance: "118.6 mi" }],
       },
     },
     "stress-notes-4": {

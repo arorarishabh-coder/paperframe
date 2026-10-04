@@ -4,11 +4,12 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureRendered } from "@/lib/device/render-store";
 import type { Settings } from "@/lib/settings";
 import { captionPending } from "./captions";
+import { COMMUTE_EVERY_MIN, refreshCommutes } from "./commute";
 import { refreshQuotes } from "./markets";
 import { refreshNews } from "./news";
 import { refreshAllWeather } from "./weather";
 
-export type JobName = "weather" | "quotes" | "news" | "captions" | "render";
+export type JobName = "weather" | "quotes" | "news" | "captions" | "commute" | "render";
 type JobRun = { job: string; last_run_at: string | null; last_ok_at: string | null };
 /** Limit a run to one user's data (manual refresh buttons, the live test). News is shared and never scoped. */
 export type Scope = { userId?: string };
@@ -138,6 +139,8 @@ export async function tick(force: JobName[] = [], scope: Scope = {}) {
           return quotesDue(last);
         case "news":
           return minutesSince(last?.last_run_at) >= 20;
+        case "commute":
+          return minutesSince(last?.last_run_at) >= COMMUTE_EVERY_MIN - 1;
         case "captions":
         case "render":
           return true;
@@ -148,6 +151,7 @@ export async function tick(force: JobName[] = [], scope: Scope = {}) {
     if (await due("weather")) results.push(await record("weather", () => refreshAllWeather({ userId: scope.userId }), scoped));
     if (await due("quotes")) results.push(await record("quotes", () => refreshQuotes({ userId: scope.userId }), scoped));
     if (await due("news")) results.push(await record("news", () => refreshNews(), scoped));
+    if (await due("commute")) results.push(await record("commute", () => refreshCommutes({ userId: scope.userId }), scoped));
     if (await due("captions")) results.push(await record("captions", () => captionPending(6, undefined, scope.userId), scoped));
     if (await due("render")) results.push(await record("render", () => renderAll(scope), scoped));
     return results;

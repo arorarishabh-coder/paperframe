@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { RenderInput } from "@/render";
-import type { Clock, HomeData, NewsData, NotesData, Now, PageType, PortfolioData } from "@/render/types";
+import type { Clock, CommuteData, HomeData, NewsData, NotesData, Now, PageType, PortfolioData } from "@/render/types";
 import { noteWhen } from "@/lib/notes-text";
 import { NEWS_SOURCES } from "@/lib/news-sources";
 import type { Settings } from "@/lib/settings";
@@ -16,7 +16,7 @@ import { describeWeather } from "@/render/weather-codes";
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r11"; // r11: AI headlines + fitted extracts on the Briefing
+const RENDER_VERSION = "r12"; // r12: Commute page
 
 export type PageItem = { page: PageType; item_id: string; hash: string; build: () => Promise<RenderInput> };
 
@@ -235,6 +235,28 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
         return { type: "news", data };
       },
     });
+  }
+
+  // ---------------------------------------------------------------- commute (only while drive times are fresh)
+  const { data: places } = await db.from("places").select("id, kind, label, position").eq("user_id", uid).order("position");
+  const { data: times } = await db.from("commute_times").select("place_id, minutes, typical_minutes, distance_m, via, fetched_at").eq("user_id", uid).not("minutes", "is", null);
+  const freshAfter = Date.now() - 90 * 60_000; // the job runs 6 AM–10 PM; overnight the page drops out
+  const byPlace = new Map((times ?? []).filter((t) => new Date(t.fetched_at as string).getTime() > freshAfter).map((t) => [t.place_id as string, t]));
+  const rows = (places ?? [])
+    .filter((p) => p.kind === "place" && byPlace.has(p.id))
+    .slice(0, 3)
+    .map((p) => {
+      const t = byPlace.get(p.id)!;
+      const m = Number(t.distance_m ?? 0);
+      const distance = s.units === "metric" ? `${(m / 1000).toFixed(1)} km` : `${(m / 1609.344).toFixed(1)} mi`;
+      return { label: p.label as string, minutes: Number(t.minutes), typical: Number(t.typical_minutes ?? t.minutes), via: (t.via as string | null) ?? null, distance };
+    });
+  if (rows.length) {
+    const newest = Math.max(...[...byPlace.values()].map((t) => new Date(t.fetched_at as string).getTime()));
+    const updated = new Intl.DateTimeFormat("en-US", { timeZone: s.timezone, hour: "numeric", minute: "2-digit" }).format(new Date(newest));
+    const from = ((places ?? []).find((p) => p.kind === "home")?.label as string | undefined) ?? "Home";
+    const data: CommuteData = { clock: clockOnly, updated, from, rows };
+    items.push({ page: "commute", item_id: "commute", hash: fingerprint({ rows, updated, from, dateKey }), build: async () => ({ type: "commute", data }) });
   }
 
   // ---------------------------------------------------------------- notes (only while there are any)
