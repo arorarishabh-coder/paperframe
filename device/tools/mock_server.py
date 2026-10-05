@@ -37,6 +37,7 @@ class MockState:
     pinned: dict[str, str] | None = None
     push_id: str | None = None
     push_page: str | None = None
+    wifi_add: list[dict[str, Any]] = field(default_factory=list)  # networks "added in the app"
     failing_images: set[str] = field(default_factory=set)  # image names that answer 500 (download failures)
     acks: list[dict[str, Any]] = field(default_factory=list)
     registrations: int = 0
@@ -75,6 +76,7 @@ class MockState:
                 "pinned": self.pinned,
                 "push_id": self.push_id,
                 "push_page": self.push_page,
+                "wifi_add": self.wifi_add,
             },
             "pages": pages,
         }

@@ -1,0 +1,17 @@
+[Unit]
+Description=Paperframe Wi-Fi keeper (reconnect, setup hotspot, clock)
+Wants=NetworkManager.service
+After=NetworkManager.service
+
+[Service]
+Type=simple
+# Root: it manages Wi-Fi, sets the clock when NTP can't, and serves the setup page on port 80
+# (only on the frame's own setup network). The display agent stays unprivileged.
+WorkingDirectory=/opt/paperframe
+ExecStart=/usr/bin/python3 -m paperframe.netd
+Environment=PYTHONDONTWRITEBYTECODE=1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

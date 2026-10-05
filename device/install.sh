@@ -18,7 +18,7 @@ fi
 
 echo "==> Installing system packages"
 apt-get update -qq
-apt-get install -y -qq python3 python3-pil python3-requests python3-gpiozero python3-lgpio python3-spidev python3-numpy git >/dev/null
+apt-get install -y -qq python3 python3-pil python3-requests python3-gpiozero python3-lgpio python3-spidev python3-numpy git iw dnsmasq-base >/dev/null  # dnsmasq-base: NetworkManager's setup hotspot
 
 echo "==> Enabling SPI (the e-ink HAT talks over SPI)"
 if command -v raspi-config >/dev/null; then
@@ -69,6 +69,14 @@ if [[ ! -f "$CONF_DIR/agent.toml" ]]; then
   fi
 fi
 chmod 644 "$CONF_DIR/agent.toml"
+# paperframe-netd starts in observe mode: it reports, but changes nothing until this is switched on
+# (frame behaviour changes are approved on the glass first). Re-running the installer keeps the file.
+if [[ ! -f "$CONF_DIR/netd.toml" ]]; then
+  printf '# true: restart Wi-Fi, run the setup network, fix the clock, reboot if the Wi-Fi chip vanishes
+actions = %s
+' "${PAPERFRAME_NETD_ACTIONS:-false}" > "$CONF_DIR/netd.toml"
+fi
+chmod 644 "$CONF_DIR/netd.toml"
 
 echo "==> Turning the board LEDs off at boot"
 cat > /etc/systemd/system/paperframe-leds.service <<'EOF'
@@ -83,11 +91,25 @@ ExecStart=/bin/sh -c 'for l in /sys/class/leds/*; do echo none > "$l/trigger" 2>
 WantedBy=multi-user.target
 EOF
 
-echo "==> Installing and starting the service"
+echo "==> Wi-Fi reliability: power saving off, setup-page pop-up, network time"
+# Pi 3 Wi-Fi power saving is a well-known cause of the frame silently dropping off the network.
+install -d /etc/NetworkManager/conf.d /etc/NetworkManager/dnsmasq-shared.d
+printf '[connection]
+wifi.powersave = 2
+' > /etc/NetworkManager/conf.d/paperframe-wifi.conf
+# Setup hotspot only (NM "shared" mode): every name resolves to the frame, so phones open the setup page.
+printf 'address=/#/10.42.0.1
+' > /etc/NetworkManager/dnsmasq-shared.d/paperframe-captive.conf
+systemctl reload NetworkManager 2>/dev/null || true
+timedatectl set-ntp true 2>/dev/null || true
+
+echo "==> Installing and starting the services"
 cp "$SRC_DIR/systemd/paperframe.service" /etc/systemd/system/paperframe.service
+cp "$SRC_DIR/systemd/paperframe-netd.service" /etc/systemd/system/paperframe-netd.service
 systemctl daemon-reload
 systemctl enable --now paperframe-leds.service
-systemctl enable paperframe.service
+systemctl enable paperframe.service paperframe-netd.service
+systemctl restart paperframe-netd.service
 systemctl restart paperframe.service
 
 echo

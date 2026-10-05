@@ -110,3 +110,10 @@
 .chip[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 .chip:disabled { opacity: 0.45; cursor: not-allowed; }
 .error { font-style: italic; border-left: 2px solid var(--ink); padding-left: 12px; }
+
+.wifi { margin-top: 10px; }
+.wifi summary { cursor: pointer; font-size: 15px; font-weight: 500; min-height: 32px; display: flex; align-items: center; }
+.wifiList { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; font-size: 15px; }
+.wifiList li { display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+.wifiForm { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.wifiForm input { flex: 1 1 180px; min-width: 0; }

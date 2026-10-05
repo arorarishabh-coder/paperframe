@@ -7,7 +7,7 @@ import logging
 import queue
 import time
 import uuid
-from datetime import datetime, tzinfo
+from datetime import datetime, timezone, tzinfo
 from pathlib import Path
 from typing import Any, Callable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -20,17 +20,22 @@ from .cache import ImageCache, InvalidImage
 from .config import AgentConfig
 from .display import Display
 from .navigator import Navigator, parse_nav_config, parse_pages
+from .netstatus import RESULTS_DIR, read_results, read_status, write_request
 from .overlay import apply_overlays, clock_region, has_clock
 from .quiet import in_quiet_hours
 from .refresh import RefreshPolicy
-from .screens import claim_screen, message_screen
+from .screens import claim_screen, message_screen, wifi_setup_screen
 from .state import StateStore
 
 log = logging.getLogger(__name__)
 
 UNCLAIMED_POLL_SEC = 10
 MIN_POLL_SEC = 30
-MAX_BACKOFF_SEC = 1800
+MAX_BACKOFF_SEC = 120  # back online → in sync within 2 minutes (was 30)
+OFFLINE_AFTER_SEC = 600  # no server for 10 minutes → "Offline since …" on the glass
+NET_CHECK_SEC = 30  # how often netd's status (setup mode) is looked at
+LAST_OK_SAVE_SEC = 1800  # persist "last in touch" at most this often (SD-card wear)
+NTP_FLAG = Path("/run/systemd/timesync/synchronized")  # timesyncd: synced since this boot
 
 
 class RingLog(logging.Handler):
@@ -86,17 +91,36 @@ class Agent:
         monotonic: Callable[[], float] = time.monotonic,
         wallclock: Callable[[tzinfo], datetime] | None = None,
         ring: RingLog | None = None,
+        ntp_synced: Callable[[], bool] | None = None,
+        net_status: Callable[[], dict[str, Any]] | None = None,
     ):
         self.cfg = cfg
         self.display = display
         self.store = StateStore(cfg.state_dir)
         self.state = self.store.load()
         self.cache = ImageCache(cfg.state_dir / "cache", cfg.width, cfg.height)
+        self.wall = wallclock or (lambda tz: datetime.now(tz))
         self.api = api or Api(cfg.server_url, self.state.token)
         self.api.token = self.state.token
         self.events: queue.Queue[str] = events or queue.Queue()
         self.mono = monotonic
-        self.wall = wallclock or (lambda tz: datetime.now(tz))
+        self.api.mono = self.mono
+        self.ntp_synced = ntp_synced or NTP_FLAG.exists
+        self.net_status = net_status or read_status
+        self.requests_dir = cfg.state_dir / "wifi-requests"
+        self.results_dir = RESULTS_DIR
+        # Time: the Pi has no battery clock, so after a boot without internet its clock is wrong.
+        # It's trusted once NTP has synced this boot; until then, time = the server's Date anchored
+        # to the monotonic clock (so nothing that changes the wall clock can make it wrong twice).
+        self.server_anchor: float | None = None  # server epoch − monotonic at the last answer
+        # Connection: when the server last answered (monotonic), and as a wall time for the badge.
+        self.boot_mono = self.mono()
+        self.last_ok_mono: float | None = None
+        self.last_ok_epoch: float | None = None
+        self.last_ok_saved = 0.0
+        self.net: dict[str, Any] = {}
+        self.next_net_check = 0.0
+        self.reported_net: dict[str, Any] | None = None  # last connection report sent to the server
         self.ring = ring
         self.nav = Navigator()
         self.policy = RefreshPolicy()
@@ -118,7 +142,48 @@ class Agent:
         return datetime.now().astimezone().tzinfo  # type: ignore[return-value]
 
     def local_now(self) -> datetime:
-        return self.wall(self.tz)
+        if self.ntp_synced() or self.server_anchor is None:
+            return self.wall(self.tz)
+        return datetime.fromtimestamp(self.server_anchor + self.mono(), self.tz)
+
+    def time_ok(self) -> bool:
+        return self.ntp_synced() or self.server_anchor is not None
+
+    def _note_server_time(self) -> None:
+        """After a server answer: anchor the time to the server's Date (used while NTP hasn't synced)."""
+        st = self.api.server_epoch
+        if not st:
+            return
+        server, mono = st
+        anchor = server - mono
+        if self.server_anchor is None and not self.ntp_synced():
+            skew = server - self.wall(timezone.utc).timestamp() + (self.mono() - mono)
+            if abs(skew) > 5:
+                log.info("clock off by %ds without NTP; using the server's time", round(skew))
+        self.server_anchor = anchor
+
+    def _note_online(self) -> None:
+        now = self.mono()
+        self.last_ok_mono = now
+        self.last_ok_epoch = self.local_now().timestamp() if self.time_ok() else None
+        if self.last_ok_epoch and now - self.last_ok_saved >= LAST_OK_SAVE_SEC:
+            self.state.extra["last_ok_epoch"] = self.last_ok_epoch  # so a reboot can still say "since 11:10 AM"
+            self._save()
+            self.last_ok_saved = now
+
+    def offline_label(self) -> str | None:
+        """ "Offline since 11:10 AM" once the server hasn't answered for OFFLINE_AFTER_SEC."""
+        ref = self.last_ok_mono if self.last_ok_mono is not None else self.boot_mono
+        if self.mono() - ref < OFFLINE_AFTER_SEC:
+            return None
+        if self.net.get("state") == "no_internet":
+            return "Wi-Fi has no internet"
+        epoch = self.last_ok_epoch or self.state.extra.get("last_ok_epoch")
+        if not epoch or not self.time_ok():
+            return "Offline"
+        since = datetime.fromtimestamp(float(epoch), self.tz)
+        hm = f"{since.hour % 12 or 12}:{since.minute:02d} {'AM' if since.hour < 12 else 'PM'}"
+        return f"Offline since {hm}" if since.date() == self.local_now().date() else f"Offline since {since:%a} {hm}"
 
     def _save(self) -> None:
         self.store.save(self.state)
@@ -169,6 +234,11 @@ class Agent:
             return
 
         failures = self._download(manifest)
+        config = manifest.get("config") or {}
+        handled = set(self.state.extra.get("wifi_reported", [])) | {r["id"] for r in read_results(self.results_dir)}
+        for req in config.pop("wifi_add", None) or []:  # popped: the manifest is saved to the SD card
+            if isinstance(req, dict) and req.get("id") not in handled:
+                write_request(self.requests_dir, req)
         self.state.claim_code = None
         self.state.manifest = manifest
         # With missing bitmaps, forget the etag so the next poll refetches and retries them.
@@ -221,7 +291,7 @@ class Agent:
         available = {p.stem for p in self.cache.dir.glob("*.png")}
         self.nav.load(parse_pages(manifest, available), parse_nav_config(self.config), self.mono(), prefer=prefer)
 
-    def _ack(self, page: str, item_id: str, etag: str) -> None:
+    def _ack(self, page: str, item_id: str, etag: str) -> bool:
         payload = {
             "page": page,
             "item_id": item_id,
@@ -229,13 +299,40 @@ class Agent:
             "battery": None,
             "agent_version": __version__,
             "log_tail": self.ring.tail() if self.ring else "",
+            # Wi-Fi health for the app (no passwords), and results of networks the app sent.
+            "net": {k: self.net.get(k) for k in ("state", "ssid", "signal", "known", "power") if k in self.net} or None,
+            "time_ok": self.time_ok(),
+            "wifi_results": self._new_results(),
         }
         try:
             self.api.ack(payload)
         except Unauthorized:
             self.next_sync_at = 0  # the next sync re-registers
+            return False
         except ApiError as e:
             log.debug("ack failed: %s", e)
+            return False
+        # Only now are the results delivered: never lose one to a failed ack.
+        done = self.state.extra.setdefault("wifi_reported", [])
+        for r in payload["wifi_results"]:
+            done.append(r["id"])
+        if payload["wifi_results"]:
+            del done[:-50]
+            self._save()
+        return True
+
+    def _new_results(self) -> list[dict[str, Any]]:
+        done = set(self.state.extra.get("wifi_reported", []))
+        return [r for r in read_results(self.results_dir) if r["id"] not in done]
+
+    def _report_if_needed(self) -> None:
+        """Tell the server about Wi-Fi results or a changed connection without waiting for a page change."""
+        net = {k: self.net.get(k) for k in ("state", "ssid", "known", "power")}
+        results = bool(self._new_results())
+        if (results or net != self.reported_net) and self.state.page_type and self.on_glass and self.on_glass[0][0] == "page":
+            self.reported_net = net
+            key = self.on_glass[0]
+            self._ack(str(key[1]), str(key[2]), str(key[3]))
 
     def _poll_interval(self) -> float:
         if self.state.manifest is None:
@@ -245,6 +342,9 @@ class Agent:
     def do_sync(self) -> None:
         try:
             self.sync_once()
+            self._note_server_time()
+            self._note_online()
+            self._report_if_needed()
             self.backoff = 0
             self.next_sync_at = self.mono() + self._poll_interval()
         except ApiError as e:
@@ -276,12 +376,16 @@ class Agent:
             return False
         page, item = cur
         now = self.local_now()
-        minute = now.strftime("%Y-%m-%d %H:%M") if has_clock(item.overlays) else None
+        clock_ok = self.time_ok()
+        badge = self.offline_label()
+        minute = (now.strftime("%Y-%m-%d %H:%M") if clock_ok else "--") if has_clock(item.overlays) else None
         key = ("page", page.type, item.id, item.etag)
-        if not force_full and self.on_glass == (key, minute):
+        look = (minute, badge)
+        if not force_full and self.on_glass == (key, look):
             return False
 
         content_changed = self.on_glass is None or self.on_glass[0] != key
+        badge_changed = self.on_glass is not None and (self.on_glass[1] or (None, None))[1] != badge
         if clock_only and content_changed:
             return False
         if self.on_glass is None or self.on_glass[0][0] != "page":
@@ -291,17 +395,17 @@ class Agent:
         except (OSError, InvalidImage) as e:
             log.error("cached bitmap for %s/%s unreadable: %s", page.type, item.id, e)
             return False
-        image = apply_overlays(base, item.overlays, now)
+        image = apply_overlays(base, item.overlays, now, clock_ok=clock_ok, badge=badge)
         full = self.policy.decide("content" if content_changed else "overlay", force_full, allow_full=not clock_only)
         if not self.display.supports_partial:
             full = True
         # A clock-only change refreshes just the clock window: no flash, and the grey page around it stays.
-        region = None if content_changed else clock_region(item.overlays, self.cfg.width)
+        region = None if content_changed or badge_changed else clock_region(item.overlays, self.cfg.width)
         did_full = self.display.show(image, partial=not full, region=region)
         if did_full and not full:
             self.policy.note_full()  # the display upgraded it (grey page): don't stack a ghost-clearing flash on top
         full = did_full
-        self.on_glass = (key, minute)
+        self.on_glass = (key, look)
         log.info("showing %s/%s (%s, %s refresh)", page.type, item.id, reason, "full" if full else "partial")
 
         if content_changed:
@@ -334,7 +438,10 @@ class Agent:
 
     def next_wake(self, quiet: bool) -> float:
         now = self.mono()
-        candidates = [self.next_sync_at]
+        candidates = [self.next_sync_at, self.next_net_check]
+        ref = self.last_ok_mono if self.last_ok_mono is not None else self.boot_mono
+        if now < ref + OFFLINE_AFTER_SEC:
+            candidates.append(ref + OFFLINE_AFTER_SEC + 0.5)  # the badge appears on time
         if not quiet:
             d = self.nav.next_deadline(now)
             if d is not None:
@@ -351,8 +458,23 @@ class Agent:
             self._apply(self.state.manifest, prefer=(self.state.page_type, self.state.item_id))
             self.render(reason="boot", force_full=True)
 
+    def check_net(self) -> bool:
+        """Read netd's state. In setup mode the glass shows how to connect; returns True then."""
+        if self.mono() >= self.next_net_check:
+            self.net = self.net_status()
+            self.next_net_check = self.mono() + NET_CHECK_SEC
+        if self.net.get("state") != "setup":
+            return False
+        self._show_screen(
+            ("setup", self.net.get("setup_ssid"), self.net.get("setup_password"), self.net.get("error")),
+            wifi_setup_screen(str(self.net.get("setup_ssid") or "Paperframe"), str(self.net.get("setup_password") or ""), self.net.get("error"), self.cfg.width, self.cfg.height),
+        )
+        return True
+
     def step(self) -> None:
         """One pass of the loop, without waiting."""
+        if self.check_net():
+            return  # setup mode: netd owns Wi-Fi; pages come back (full refresh) once it's connected
         if self.mono() >= self.next_sync_at:
             self.do_sync()
         if self.quiet():

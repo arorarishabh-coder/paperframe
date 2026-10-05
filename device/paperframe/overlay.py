@@ -39,7 +39,7 @@ def clock_strings(now: datetime) -> tuple[str, str]:
     return f"{hour}:{now.minute:02d}", "AM" if now.hour < 12 else "PM"
 
 
-def _clock(img: Image.Image, ov: dict[str, Any], now: datetime) -> None:
+def _clock(img: Image.Image, ov: dict[str, Any], now: datetime, ok: bool = True) -> None:
     x0, y0, w, h = (int(v) for v in ov["box"])
     size = int(ov.get("size", 56))
     weight = int(ov.get("weight", 500))
@@ -49,9 +49,10 @@ def _clock(img: Image.Image, ov: dict[str, Any], now: datetime) -> None:
     baseline = float(ov["baseline"])
     ampm_baseline = float(ov.get("ampm_baseline", baseline))
 
-    time_s, ampm = clock_strings(now)
+    # Without a confirmed time (offline since boot, no NTP), never show a wrong one.
+    time_s, ampm = clock_strings(now) if ok else ("--:--", "")
     f_time = font(size, weight)
-    f_ampm = font(ampm_size, int(ov.get("ampm_weight", 500))) if ampm_size else None  # medium: matches the server pages
+    f_ampm = font(ampm_size, int(ov.get("ampm_weight", 500))) if ampm_size and ampm else None  # medium: matches the server pages
 
     width = tracked_width(time_s, f_time, tracking)
     if f_ampm:
@@ -70,17 +71,45 @@ def _clock(img: Image.Image, ov: dict[str, Any], now: datetime) -> None:
     img.paste(layer.point(lambda v: 255 if v >= THRESHOLD else 0).convert("1"), (x0, y0))
 
 
-def apply_overlays(base: Image.Image, overlays: list[dict[str, Any]], now: datetime) -> Image.Image:
-    if not overlays:
+BADGE_SIZE = 16
+BADGE_PAD_X = 10
+BADGE_H = 22
+BADGE_MARGIN = 6
+
+
+def badge_box(text: str, width: int, height: int) -> tuple[int, int, int, int]:
+    """Top-right corner, inside the pages' 26 px top margin (nothing is drawn there): (x0, y0, x1, y1)."""
+    w = int(font(BADGE_SIZE, 500).getlength(text)) + BADGE_PAD_X * 2
+    x1 = width - BADGE_MARGIN
+    y0 = 2
+    return (x1 - w, y0, x1, y0 + BADGE_H)
+
+
+def _badge(img: Image.Image, text: str) -> None:
+    """A small reversed label ("Offline since 11:10 AM"), drawn crisp: white type on black."""
+    x0, y0, x1, y1 = badge_box(text, img.width, img.height)
+    layer = Image.new("L", (x1 - x0, y1 - y0), 0)
+    d = ImageDraw.Draw(layer)
+    d.text((BADGE_PAD_X, (y1 - y0) - 6), text, font=font(BADGE_SIZE, 500), fill=255, anchor="ls")
+    img.paste(layer.point(lambda v: 255 if v >= 256 - THRESHOLD else 0).convert("1"), (x0, y0))
+
+
+def apply_overlays(base: Image.Image, overlays: list[dict[str, Any]], now: datetime, clock_ok: bool = True, badge: str | None = None) -> Image.Image:
+    if not overlays and not badge:
         return base
     img = base.copy()
     for ov in overlays:
         try:
             if ov.get("kind") == "clock":
-                _clock(img, ov, now)
+                _clock(img, ov, now, clock_ok)
         except (KeyError, ValueError, TypeError, OSError) as e:
             # A bad overlay spec must not blank the frame; show the server's bitmap as-is.
             log.warning("skipping overlay %s: %s", ov.get("kind"), e)
+    if badge:
+        try:
+            _badge(img, badge)
+        except OSError as e:
+            log.warning("skipping badge: %s", e)
     return img
 
 

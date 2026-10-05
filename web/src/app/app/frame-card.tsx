@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { renameFrame } from "./frame-actions";
+import { addFrameWifi, removeFrameWifi, renameFrame } from "./frame-actions";
 import styles from "./home.module.css";
 
 export type Frame = {
@@ -12,7 +12,17 @@ export type Frame = {
   current_page: string | null;
   agent_version: string | null;
   battery: number | null;
+  net?: { state: string | null; ssid: string | null; signal: number | null; known: string[]; power: string | null } | null;
+  time_ok?: boolean | null;
 };
+
+export type WifiRequest = { id: string; ssid: string; status: "pending" | "saved" | "failed"; error: string | null };
+
+/** "Sun 11:10 AM" in the frame owner's time zone (the same on the server render and in the browser). */
+function when(iso: string | null, timeZone: string): string {
+  if (!iso) return "never";
+  return new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+}
 
 const PAGE_NAMES: Record<string, string> = { morning: "Morning", agenda: "Agenda", day: "My Day", home: "Home", weather: "Weather", photos: "Photo", portfolio: "Portfolio", news: "Briefing", notes: "Notes", commute: "Commute", reminders: "Reminders" };
 
@@ -25,8 +35,8 @@ function ago(iso: string | null): string {
   return `${Math.round(s / 86400)} days ago`;
 }
 
-export function FrameCard({ frame, pages = [] }: { frame: Frame | null; pages?: string[] }) {
-  return frame ? <Connected frame={frame} pages={pages} /> : <ClaimForm />;
+export function FrameCard({ frame, pages = [], wifi = [], timeZone = "UTC" }: { frame: Frame | null; pages?: string[]; wifi?: WifiRequest[]; timeZone?: string }) {
+  return frame ? <Connected frame={frame} pages={pages} wifi={wifi} timeZone={timeZone} /> : <ClaimForm />;
 }
 
 function ClaimForm() {
@@ -78,7 +88,7 @@ function ClaimForm() {
   );
 }
 
-function Connected({ frame, pages }: { frame: Frame; pages: string[] }) {
+function Connected({ frame, pages, wifi, timeZone }: { frame: Frame; pages: string[]; wifi: WifiRequest[]; timeZone: string }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(frame.name);
@@ -139,11 +149,21 @@ function Connected({ frame, pages }: { frame: Frame; pages: string[] }) {
           </button>
         </p>
       )}
+      {!online ? (
+        <p className={styles.error} role="alert">
+          {`Your frame hasn't checked in since ${when(frame.last_sync_at, timeZone)}. `}
+          Make sure it&apos;s plugged into a wall charger (a laptop USB port isn&apos;t enough). If it moved or your Wi-Fi changed, the frame shows steps on its screen to join a new
+          network. It fixes its clock and catches up as soon as it&apos;s back online.
+        </p>
+      ) : null}
       <p className={styles.deviceHelp}>
         {online ? "Online" : "Offline"} · last check-in {ago(frame.last_sync_at)}
+        {frame.net?.ssid ? ` · Wi-Fi ${frame.net.ssid}${typeof frame.net.signal === "number" ? ` (${frame.net.signal}%)` : ""}` : ""}
         {frame.current_page ? ` · showing ${PAGE_NAMES[frame.current_page] ?? frame.current_page}` : ""}
         {typeof frame.battery === "number" ? ` · battery ${Math.round(frame.battery)}%` : ""}
       </p>
+      {frame.net?.power ? <p className={styles.error}>{`${frame.net.power}: use the 5 V 2.5 A wall charger, or the frame can drop off Wi-Fi.`}</p> : null}
+      <FrameWifi frameId={frame.id} known={frame.net?.known ?? []} requests={wifi} />
       {error ? (
         <p className={styles.error} role="alert">
           {error}
@@ -191,5 +211,67 @@ function Connected({ frame, pages }: { frame: Frame; pages: string[] }) {
         </button>
       </div>
     </div>
+  );
+}
+
+/** Wi-Fi networks the frame knows, and adding one before a move (it joins it on its own there). */
+function FrameWifi({ frameId, known, requests }: { frameId: string; known: string[]; requests: WifiRequest[] }) {
+  const [ssid, setSsid] = useState("");
+  const [psk, setPsk] = useState("");
+  const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
+  const [pending, start] = useTransition();
+  const label = { pending: "waiting for the frame", saved: "saved on the frame", failed: "couldn't be saved" } as const;
+
+  return (
+    <details className={styles.wifi}>
+      <summary>Frame Wi-Fi</summary>
+      <p className={styles.deviceHelp}>
+        {known.length ? `Networks the frame knows: ${known.join(", ")}.` : "The frame hasn't reported its networks yet."} Moving the frame? Add the new network here first, and it
+        connects by itself when it gets there. Or, at the new place, the frame shows a setup network on its screen to join from your phone.
+      </p>
+      {requests.length ? (
+        <ul className={styles.wifiList} aria-label="Networks added for the frame">
+          {requests.map((r) => (
+            <li key={r.id}>
+              <span>{`${r.ssid}: ${label[r.status]}${r.error ? ` (${r.error})` : ""}`}</span>
+              {r.status !== "saved" ? (
+                <button type="button" className={styles.link} disabled={pending} onClick={() => start(async () => void (await removeFrameWifi(r.id)))}>
+                  Remove
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <form
+        className={styles.wifiForm}
+        onSubmit={(e) => {
+          e.preventDefault();
+          start(async () => {
+            const r = await addFrameWifi(frameId, ssid, psk);
+            if (r.error) return setMsg({ error: r.error });
+            setSsid("");
+            setPsk("");
+            setMsg({ ok: "Added. The frame saves it within a minute (while it's online)." });
+          });
+        }}
+      >
+        <input className={styles.codeInput} value={ssid} onChange={(e) => setSsid(e.target.value)} maxLength={32} placeholder="Network name" aria-label="Network name" autoComplete="off" spellCheck={false} />
+        <input className={styles.codeInput} value={psk} onChange={(e) => setPsk(e.target.value)} maxLength={64} placeholder="Password" aria-label="Network password" type="password" autoComplete="new-password" />
+        <button type="submit" className={styles.primary} disabled={pending || !ssid.trim()}>
+          {pending ? "Adding…" : "Add network"}
+        </button>
+      </form>
+      {msg?.ok ? (
+        <p className={styles.deviceHelp} role="status">
+          {msg.ok}
+        </p>
+      ) : null}
+      {msg?.error ? (
+        <p className={styles.error} role="alert">
+          {msg.error}
+        </p>
+      ) : null}
+    </details>
   );
 }

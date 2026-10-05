@@ -2,6 +2,7 @@ import { authDevice, unauthorized } from "@/lib/device/auth";
 import { buildManifest, etagOf } from "@/lib/device/manifest";
 import { withFreshClaimCode } from "@/lib/device/claim-code";
 import { ensureSettings } from "@/lib/settings";
+import { pendingWifi } from "@/lib/device/wifi";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
@@ -35,5 +36,11 @@ export async function GET(req: Request) {
   await db.from("devices").update({ last_sync_at: now.toISOString() }).eq("id", device.id);
   const settings = await ensureSettings(device.user_id);
   const { body, etag } = await buildManifest(settings, device.push_requested_at, device.push_page);
+  // Networks added in the app ("before you move"): only to this frame, over its own token.
+  const wifi = await pendingWifi(device.id, device.user_id);
+  if (wifi.length) {
+    const withWifi = { ...body, config: { ...body.config, wifi_add: wifi } };
+    return reply(withWifi, etagOf(withWifi), req);
+  }
   return reply(body, etag, req);
 }

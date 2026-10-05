@@ -159,6 +159,17 @@ await check("user cannot write email tasks (server only)", A, "update mail_tasks
 await check("uninvited cannot read email tasks", C, "select * from mail_tasks", "rows:0");
 await check("anon cannot read email tasks", "anon", "select * from mail_tasks", denied);
 await check("settings accept the agenda + My Day pages", A, "update settings set page_order = array['morning','agenda','day','home'] where user_id=$1", "ok:1", [A]);
+console.log("-- frame Wi-Fi (0025, 0026)");
+const { rows: [dev] } = await c.query("select id from devices where user_id = $1 limit 1", [A]);
+await c.query("update devices set net = '{\"state\":\"online\",\"ssid\":\"Home\"}', time_ok = true where id = $1", [dev.id]);
+await c.query("insert into wifi_requests (user_id, device_id, ssid, psk_enc) values ($1, $2, 'Lake House', 'v1.a.b.c')", [A, dev.id]);
+await check("owner reads the frame's Wi-Fi report", A, "select net, time_ok from devices where id = $1", "rows:1", [dev.id]);
+await check("B cannot read A's frame report", B, "select net from devices", "rows:0");
+await check("user cannot read Wi-Fi requests (passwords, server only)", A, "select * from wifi_requests", "error:42501");
+await check("user cannot queue a network directly", A, "insert into wifi_requests (user_id, device_id, ssid, psk_enc) values ($1, $2, 'x', 'v1.a.b.c')", "error:42501", [A, dev.id]);
+await check("anon cannot read Wi-Fi requests", "anon", "select * from wifi_requests", "error:42501");
+await check("a finished request can't keep its password", "admin", "update wifi_requests set status = 'saved' where ssid = 'Lake House'", "error:23514");
+await check("user cannot write the frame's report", A, "update devices set net = null where id = $1", (g) => g.startsWith("error:42501") || g === "ok:0", [dev.id]);
 console.log("-- internal tables and TRUNCATE");
 await check("user cannot read rate_events", A, "select * from rate_events", "error:42501");
 await check("user cannot read _migrations", A, "select * from _migrations", "error:42501");

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
+from email.utils import parsedate_to_datetime
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
@@ -27,6 +29,10 @@ class SyncResult:
 class Api:
     def __init__(self, server_url: str, token: str | None = None, timeout: float = 20.0, session: requests.Session | None = None):
         self.server_url = server_url.rstrip("/")
+        # (server time, our monotonic time) from the last response's Date header: the frame's clock
+        # anchor. Monotonic, so a wall-clock change (netd setting the clock) can't double-correct.
+        self.server_epoch: tuple[float, float] | None = None
+        self.mono = time.monotonic  # the agent swaps in its own (tests use a fake one)
         self.token = token
         self.timeout = timeout
         self.session = session or requests.Session()
@@ -42,9 +48,16 @@ class Api:
 
     def _request(self, method: str, path: str, **kw: Any) -> requests.Response:
         try:
-            return self.session.request(method, self.server_url + path, timeout=self.timeout, **kw)
+            r = self.session.request(method, self.server_url + path, timeout=self.timeout, **kw)
         except requests.RequestException as e:
             raise ApiError(f"{method} {path}: {e}") from e
+        date = r.headers.get("Date")
+        if date:
+            try:
+                self.server_epoch = (parsedate_to_datetime(date).timestamp(), self.mono())
+            except (TypeError, ValueError, IndexError):
+                pass
+        return r
 
     def register(self, hw_id: str, panel: str, agent_version: str) -> dict[str, Any]:
         r = self._request("POST", "/api/device/register", json={"hw_id": hw_id, "panel": panel, "agent_version": agent_version})

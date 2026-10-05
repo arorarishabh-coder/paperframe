@@ -45,6 +45,10 @@ async function user(tag) {
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe" });
 let deviceId;
+const waitGone = async (fn, ms = 15000) => {
+  const end = Date.now() + ms;
+  while (Date.now() < end && !(await fn())) await new Promise((r) => setTimeout(r, 500));
+};
 try {
   const owner = await user("owner");
   const reg = await (await fetch(BASE + "/api/device/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hw_id: `frame-test-${stamp}`, agent_version: "0.1.0" }) })).json();
@@ -85,6 +89,39 @@ try {
       check("plain Push now clears the page request", d2.push_page === null);
     }
     await p.locator("section", { has: p.locator("#device-h") }).screenshot({ path: SHOTS + `frame-card-${label}.png` });
+    await ctx.close();
+  }
+  // Frame Wi-Fi + offline warning (2026-10-04).
+  {
+    await admin.from("devices").update({ last_sync_at: new Date(Date.now() - 3 * 3600e3).toISOString(), net: { state: "offline", ssid: null, signal: null, known: ["Home"], power: "Power supply dipped since the last restart" } }).eq("id", deviceId);
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+    await ctx.addCookies(owner.cookies);
+    const p = await ctx.newPage();
+    p.on("pageerror", (e) => errs.push(e.message));
+    await p.goto(BASE + "/app", { waitUntil: "networkidle" });
+    const alert = await p.getByRole("alert").first().innerText();
+    check("an offline frame is called out with what to do", alert.includes("hasn't checked in since") && alert.includes("wall charger"), alert.slice(0, 80));
+    check("a weak power supply is called out", (await p.getByText("Power supply dipped since the last restart").count()) === 1);
+    await p.getByText("Frame Wi-Fi").click();
+    check("the frame's known networks are listed", (await p.getByText(/Networks the frame knows: Home/).count()) === 1);
+    await p.getByLabel("Network name").fill("Lake House");
+    await p.getByLabel("Network password").fill("short");
+    await p.getByRole("button", { name: "Add network" }).click();
+    await p.getByText(/8 to 63 characters/).waitFor();
+    check("a too-short password is refused", true);
+    await p.getByLabel("Network password").fill("lakepass1");
+    await p.getByRole("button", { name: "Add network" }).click();
+    await p.getByRole("status").waitFor();
+    const { data: w } = await admin.from("wifi_requests").select("ssid, psk_enc, status").eq("device_id", deviceId);
+    check("the network is queued for the frame with the password encrypted", w?.length === 1 && w[0].ssid === "Lake House" && w[0].status === "pending" && /^v1\./.test(w[0].psk_enc) && !w[0].psk_enc.includes("lakepass1"));
+    await p.reload({ waitUntil: "networkidle" });
+    await p.getByText("Frame Wi-Fi").click();
+    check("it shows as waiting for the frame", (await p.getByText("Lake House: waiting for the frame").count()) === 1);
+    check("phone: no horizontal overflow with the Wi-Fi panel open", (await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) === 0);
+    await p.locator("section", { has: p.locator("#device-h") }).screenshot({ path: SHOTS + "frame-card-offline-wifi.png" });
+    await p.getByRole("button", { name: "Remove" }).first().click();
+    await waitGone(async () => !(await admin.from("wifi_requests").select("id").eq("device_id", deviceId)).data?.length);
+    check("a waiting network can be removed", !(await admin.from("wifi_requests").select("id").eq("device_id", deviceId)).data?.length);
     await ctx.close();
   }
   check("no page errors / CSP violations", errs.length === 0, errs.join(" | "));

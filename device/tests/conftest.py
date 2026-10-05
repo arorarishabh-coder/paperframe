@@ -58,11 +58,12 @@ def clock():
 
 @pytest.fixture
 def make_agent(tmp_path, clock):
-    def make(url: str, state_dir: Path | None = None) -> tuple[Agent, MockDisplay]:
+    def make(url: str, state_dir: Path | None = None, ntp_synced=lambda: True, net_status=lambda: {}) -> tuple[Agent, MockDisplay]:
+        # By default the clock is "NTP synced" and netd isn't running: the behaviour before 2026-10-04.
         sd = state_dir or tmp_path / "state"
         cfg = AgentConfig(server_url=url, state_dir=sd, display="mock", mock_out=tmp_path / "frames", buttons=None)
         display = MockDisplay(tmp_path / "frames", 800, 480)
-        agent = Agent(cfg, display, monotonic=clock.mono, wallclock=clock.wall)
+        agent = Agent(cfg, display, monotonic=clock.mono, wallclock=clock.wall, ntp_synced=ntp_synced, net_status=net_status)
         return agent, display
 
     return make

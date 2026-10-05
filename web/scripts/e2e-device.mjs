@@ -101,6 +101,40 @@ try {
   check("unchanged manifest answers 304", s2.status === 304);
   check("unknown token is rejected", (await fetch(`${BASE}/api/device/sync`, { headers: { Authorization: "Bearer not-a-real-token-xxxxxxxxxxxx" } })).status === 401);
 
+  // ---------- 4b. Wi-Fi for a move: app → server (encrypted) → this frame only → netd → result back, password wiped
+  {
+    const { createCipheriv, randomBytes } = await import("node:crypto");
+    const key = Buffer.from(env.CALENDAR_TOKEN_KEY, "base64");
+    const iv = randomBytes(12);
+    const c = createCipheriv("aes-256-gcm", key, iv);
+    const ct = Buffer.concat([c.update("lakepass1", "utf8"), c.final()]);
+    const enc = ["v1", iv.toString("base64"), c.getAuthTag().toString("base64"), ct.toString("base64")].join(".");
+    const { data: req } = await admin.from("wifi_requests").insert({ user_id: u1.id, device_id: st.device_id, ssid: "Lake House", psk_enc: enc }).select("id").single();
+    const wsync = await (await fetch(`${BASE}/api/device/sync`, { headers: devHeaders })).json();
+    check("the frame's sync carries the new network (decrypted, its own only)", wsync.config.wifi_add?.length === 1 && wsync.config.wifi_add[0].ssid === "Lake House" && wsync.config.wifi_add[0].psk === "lakepass1");
+    const reqDir = path.join(tmp, "state", "wifi-requests");
+    let queued = false;
+    for (let i = 0; i < 80 && !queued; i++) {
+      await sleep(1000);
+      queued = fs.existsSync(path.join(reqDir, `${req.id}.json`));
+    }
+    check("the agent queued it for the Wi-Fi service (owner-only file)", queued);
+    // Stand in for paperframe-netd (root): save the network, delete the password file, leave a result.
+    fs.rmSync(path.join(reqDir, `${req.id}.json`), { force: true });
+    fs.writeFileSync(path.join(reqDir, `${req.id}.result.json`), JSON.stringify({ id: req.id, ok: true, error: null }));
+    let row = null;
+    for (let i = 0; i < 80 && row?.status !== "saved"; i++) {
+      await sleep(1000);
+      row = (await admin.from("wifi_requests").select("status, psk_enc").eq("id", req.id).single()).data;
+    }
+    check("the frame reported it saved, and the server wiped the password", row?.status === "saved" && row?.psk_enc === null, JSON.stringify(row));
+    const after = await (await fetch(`${BASE}/api/device/sync`, { headers: devHeaders })).json();
+    check("a saved network is never sent again", !after.config.wifi_add);
+    const forged = await fetch(`${BASE}/api/device/ack`, { method: "POST", headers: { ...devHeaders, "Content-Type": "application/json" }, body: JSON.stringify({ page: "home", net: { state: "online", ssid: "x".repeat(500), signal: 999, known: ["a", 5], password: "leak" } }) });
+    const dev = (await admin.from("devices").select("net").eq("id", st.device_id).single()).data;
+    check("the frame's report is whitelisted (no extra fields, bounded)", forged.status === 204 && dev.net.ssid.length === 64 && dev.net.signal === null && !("password" in dev.net) && dev.net.known.length === 1);
+  }
+
   // ---------- 5. isolation between accounts
   const other = createServerClient(URL_, ANON, { realtime, cookies: { getAll: () => u2.cookie.split("; ").map((c) => ({ name: c.slice(0, c.indexOf("=")), value: c.slice(c.indexOf("=") + 1) })), setAll: () => {} } });
   const { data: seen } = await other.from("devices").select("id");

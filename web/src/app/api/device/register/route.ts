@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { forgetFrameWifi } from "@/lib/device/wifi";
 import { allow, clientIp } from "@/lib/device/rate-limit";
 import { hashToken, newDeviceToken } from "@/lib/device/tokens";
 import { withFreshClaimCode } from "@/lib/device/claim-code";
@@ -45,6 +46,7 @@ export async function POST(req: Request) {
       .single(),
   );
   if (error || !data) return Response.json({ error: "could not register device" }, { status: 500 });
+  await forgetFrameWifi(data.id); // re-registering a serial starts clean: no queued networks or old report
 
   return Response.json({ device_id: data.id, device_token: token, claim_code: code, claimed: false });
 }

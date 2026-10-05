@@ -1,5 +1,6 @@
 import { authDevice, unauthorized } from "@/lib/device/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { cleanNet, recordWifiResults } from "@/lib/device/wifi";
 
 export const runtime = "nodejs";
 
@@ -14,10 +15,14 @@ export async function POST(req: Request) {
     .update({
       last_sync_at: new Date().toISOString(),
       current_page: str(b?.page, 32),
-      agent_version: str(b?.agent_version, 32),
+      // A report only replaces what it carries (a Wi-Fi-only report keeps the last log).
+      ...(typeof b?.agent_version === "string" ? { agent_version: str(b.agent_version, 32) } : {}),
       battery: typeof b?.battery === "number" ? b.battery : null,
-      log_tail: str(b?.log_tail, 20_000),
+      ...(typeof b?.log_tail === "string" ? { log_tail: str(b.log_tail, 20_000) } : {}),
+      ...(b?.net !== undefined ? { net: cleanNet(b.net) } : {}),
+      ...(typeof b?.time_ok === "boolean" ? { time_ok: b.time_ok } : {}),
     })
     .eq("id", device.id);
+  await recordWifiResults(device.id, b?.wifi_results);
   return new Response(null, { status: 204 });
 }

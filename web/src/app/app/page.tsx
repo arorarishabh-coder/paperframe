@@ -3,7 +3,7 @@ import { ensureSettings } from "@/lib/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { queueRender } from "@/lib/data/queue-render";
 import { isUsable, loadSnapshot } from "@/lib/data/weather";
-import { FrameCard, type Frame } from "./frame-card";
+import { FrameCard, type Frame, type WifiRequest } from "./frame-card";
 import { PagePreview, type Slide } from "./page-preview";
 import { WeatherCard } from "./weather-card";
 import styles from "./home.module.css";
@@ -18,10 +18,15 @@ export default async function Home() {
   // RLS returns only this user's frames, and only the safe columns.
   const { data: frames } = await supabase
     .from("devices")
-    .select("id, name, last_sync_at, current_page, agent_version, battery")
+    .select("id, name, last_sync_at, current_page, agent_version, battery, net, time_ok")
     .order("claimed_at", { ascending: false })
     .limit(1);
   const frame = (frames?.[0] as Frame | undefined) ?? null;
+  // Networks added for this frame (server-only table: never the password).
+  const { data: wifiRows } = frame
+    ? await createAdminClient().from("wifi_requests").select("id, ssid, status, error, created_at").eq("device_id", frame.id).eq("user_id", user.id).order("created_at", { ascending: false }).limit(10)
+    : { data: [] };
+  const wifi: WifiRequest[] = (wifiRows ?? []).map((w) => ({ id: w.id, ssid: w.ssid, status: w.status, error: w.error }));
   const settings = await ensureSettings(user.id);
   const pages = settings.page_order.filter((p) => settings.pages_enabled.includes(p));
 
@@ -56,7 +61,7 @@ export default async function Home() {
         <div className="label" id="device-h">
           Frame
         </div>
-        <FrameCard frame={frame} pages={pages.filter((p) => (rows ?? []).some((r) => r.page === p))} />
+        <FrameCard frame={frame} wifi={wifi} timeZone={settings.timezone} pages={pages.filter((p) => (rows ?? []).some((r) => r.page === p))} />
       </section>
 
       <WeatherCard city={settings.city} weather={weather} />

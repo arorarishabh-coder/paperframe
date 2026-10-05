@@ -158,7 +158,7 @@ export async function uninvite(email: string) {
         const { data: frames } = await admin.from("devices").select("id").eq("user_id", match.id);
         for (const f of frames ?? []) {
           await withFreshClaimCode((code, expiresAt) =>
-            admin.from("devices").update({ user_id: null, claimed_at: null, claim_code: code, claim_expires_at: expiresAt }).eq("id", f.id),
+            admin.from("devices").update({ user_id: null, claimed_at: null, claim_code: code, claim_expires_at: expiresAt, net: null, time_ok: null }).eq("id", f.id),
           );
         }
         break;
@@ -197,7 +197,7 @@ export async function deleteAccount(confirmText: string) {
     const { data: frames } = await admin.from("devices").select("id").eq("user_id", user.id);
     for (const f of frames ?? []) {
       await withFreshClaimCode((code, expiresAt) =>
-        admin.from("devices").update({ user_id: null, claimed_at: null, claim_code: code, claim_expires_at: expiresAt }).eq("id", f.id),
+        admin.from("devices").update({ user_id: null, claimed_at: null, claim_code: code, claim_expires_at: expiresAt, net: null, time_ok: null }).eq("id", f.id),
       );
     }
     const { error } = await admin.auth.admin.deleteUser(user.id); // cascades settings, photos, holdings, prefs, history, renders

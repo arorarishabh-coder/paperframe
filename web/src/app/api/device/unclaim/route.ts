@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isAllowed, NOT_INVITED } from "@/lib/access";
 import { withFreshClaimCode } from "@/lib/device/claim-code";
+import { forgetFrameWifi } from "@/lib/device/wifi";
 
 export const runtime = "nodejs";
 
@@ -27,5 +28,6 @@ export async function POST(req: Request) {
       .maybeSingle(),
   );
   if (!data) return Response.json({ error: "Frame not found on your account." }, { status: 404 });
+  await forgetFrameWifi(data.id); // the next owner never sees (or receives) this owner's networks
   return Response.json({ ok: true });
 }
