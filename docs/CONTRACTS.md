@@ -138,6 +138,14 @@ settings · devices · photos · caption_history · portfolio_lots · quotes · 
 - `settings.world_clocks` (0028): `[{label ≤30, tz IANA}]`, at most 6; page type `world` (after Home; drawn only with places). `WorldData { clock, places: [{label, tz, time, ampm, date, offset}] }`; offset relative to the owner's zone ("+10 h 30 m", "−2 h", "Same time", "Home").
 - Layout (`render/world-layout.ts`) is shared by the page and the manifest: 1 / 2 / 2×2 / 3×2 grids; each place gets a **clock overlay with `tz`** so the frame ticks every place itself (device `overlay.py` draws `now` in that zone; an unknown zone draws "--:--"). Digit baseline measured at 0.95 × size below the text top (lineHeight 1).
 
+## Two-way notes (7.15, 2026-10-05)
+- No button on the frame. `notes.seen_at` (0029) is set when the frame acks page `notes` **with the etag of the current Notes bitmap** (`markNotesSeen(owner, etag)`); it marks the newest four active notes created before that bitmap was rendered. An older cached picture doesn't count. Shown as "On the frame since 9:41 PM".
+- `note_replies` (0029): `note_id, user_id, body ≤140, author ≤30 (the replier's first name)`; RLS owner-only, and only on the owner's own notes. The app shows replies under each note; "Reply" appears on family-link notes.
+- Family side: `postViaLink` returns the note `id`; the phone keeps up to 20 ids in localStorage (`paperframe-sent-notes`). `sentNoteStatus({token, ids})` returns, for those ids only, notes posted through **this** frame's link in the last 30 days: text, drawing flag, sent time, seen time, replies. 240 checks/h per IP; the page polls every 30 s while visible.
+
+## Weather picture (7.16, 2026-10-05)
+- `settings.weather_art` (0030): `'cat'` (default) or `'icon'`. `WeatherData.art`; the Weather page draws `WeatherCat` (render/weather-cat.tsx, 120×105 viewBox at 128 px, ~2.4 px strokes) or the classic 120 px icon. Conditions: clear (sunglasses), clear night (asleep, moon), partly (sun peeking; at night the moon), cloudy, fog, drizzle (rain hat), rain (umbrella), snow (scarf), storm (wide eyes, ears flat, bolt). Home and Morning keep the outline icon (the cat's face is too small there). Contact sheet: `npx tsx --tsconfig tsconfig.scripts.json scripts/cat-sheet.tsx` → out/cat-sheet.png. RENDER_VERSION r19.
+
 ## News categories (2026-10-04)
 - `NEWS_CATEGORIES` (business, world, us, technology, science); every source belongs to one. Settings shows a switch per category over its sources (the `news_prefs` per-source rows are unchanged), and everything downstream filters by enabled sources.
 - The news job keeps 30 stories per category, and fetches and AI-digests only sources that at least one frame owner has on.

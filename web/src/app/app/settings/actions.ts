@@ -28,6 +28,7 @@ export type SettingsInput = {
   quote_style: "motivating" | "romantic" | "mixed";
   ai_tone: string;
   news_sources: string[];
+  weather_art: "cat" | "icon";
 };
 
 function assertShape(s: unknown): asserts s is SettingsInput {
@@ -35,7 +36,7 @@ function assertShape(s: unknown): asserts s is SettingsInput {
   const ok =
     !!o &&
     typeof o === "object" &&
-    ["units", "timezone", "quiet_start", "quiet_end", "quote_style", "ai_tone"].every((k) => typeof o[k] === "string") &&
+    ["units", "timezone", "quiet_start", "quiet_end", "quote_style", "ai_tone", "weather_art"].every((k) => typeof o[k] === "string") &&
     ["auto_advance", "quiet_enabled"].every((k) => typeof o[k] === "boolean") &&
     ["page_dwell_sec", "photo_interval_min"].every((k) => typeof o[k] === "number") &&
     ["page_order", "pages_enabled", "news_sources"].every((k) => Array.isArray(o[k]) && (o[k] as unknown[]).every((x) => typeof x === "string")) &&
@@ -58,6 +59,7 @@ function validate(s: SettingsInput) {
   if (!Number.isInteger(s.photo_interval_min) || s.photo_interval_min < 1 || s.photo_interval_min > 240) fail("Photo change interval must be 1–240 minutes.");
   if (s.quiet_enabled && (!HHMM.test(s.quiet_start) || !HHMM.test(s.quiet_end) || s.quiet_start === s.quiet_end)) fail("Quiet hours need two different times.");
   if (!["motivating", "romantic", "mixed"].includes(s.quote_style)) fail("Choose a caption style.");
+  if (!["cat", "icon"].includes(s.weather_art)) fail("Choose a weather picture.");
   if (!(TONES as readonly string[]).includes(s.ai_tone)) fail("Choose a tone.");
   if (s.city !== null && (s.city.length > 120 || s.lat === null || s.lon === null || Math.abs(s.lat) > 90 || Math.abs(s.lon) > 180)) fail("Pick your city from the search results.");
   const known = NEWS_SOURCES.map((n) => n.id) as string[];
@@ -86,6 +88,7 @@ export async function saveSettings(input: SettingsInput) {
         quiet_end: input.quiet_enabled ? input.quiet_end : null,
         quote_style: input.quote_style,
         ai_tone: input.ai_tone,
+        weather_art: input.weather_art,
         updated_at: new Date().toISOString(),
       })
       .eq("user_id", user.id);

@@ -71,6 +71,13 @@ export function SettingsForm({ initial, timezones }: { initial: SettingsInput; t
             </select>
           </label>
           <label className={ui.field}>
+            <span className={ui.fieldLabel}>Weather picture</span>
+            <select className={ui.select} value={s.weather_art} onChange={(e) => set("weather_art", e.target.value as SettingsInput["weather_art"])}>
+              <option value="cat">Weather cat (dresses for the weather)</option>
+              <option value="icon">Classic icon</option>
+            </select>
+          </label>
+          <label className={ui.field}>
             <span className={ui.fieldLabel}>Time zone</span>
             <select className={ui.select} value={s.timezone} onChange={(e) => set("timezone", e.target.value)}>
               {timezones.map((tz) => (

@@ -97,10 +97,11 @@ export async function pruneNotes(owner: string) {
  * The frame just showed its Notes page: the notes drawn on it (the newest four active ones at
  * render time) are now "seen on the frame". Called from the device ack; no button needed.
  */
-export async function markNotesSeen(owner: string) {
+export async function markNotesSeen(owner: string, etag: unknown) {
   const db = createAdminClient();
-  const { data: page } = await db.from("rendered_pages").select("rendered_at").eq("user_id", owner).eq("page", "notes").maybeSingle();
-  if (!page?.rendered_at) return;
+  const { data: page } = await db.from("rendered_pages").select("rendered_at, etag").eq("user_id", owner).eq("page", "notes").maybeSingle();
+  // Only the picture the frame confirms it is showing counts (a cached older Notes page doesn't).
+  if (!page?.rendered_at || typeof etag !== "string" || etag !== page.etag) return;
   const now = new Date().toISOString();
   const { data: shown } = await db
     .from("notes")

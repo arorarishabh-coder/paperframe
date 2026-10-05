@@ -1,4 +1,5 @@
 import { deg, HAIR, HRule, Icon, INK, Label, Page, Text } from "../components";
+import { WeatherCat } from "../weather-cat";
 
 /** PRD §5 sparkline: 1px bars every 3px tracing temperature across the hourly columns. */
 function Comb({ temps, width, height }: { temps: number[]; width: number; height: number }) {
@@ -45,7 +46,7 @@ export function WeatherPage({ data, profile }: { data: WeatherData; profile: Pan
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 36, marginTop: 6 }}>
-        <Icon name={now.icon} width={120} stroke={2.5} />
+        {data.art === "icon" ? <Icon name={now.icon} width={120} stroke={2.5} /> : <WeatherCat icon={now.icon} width={128} isDay={c.isDay} />}
         <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
           <Text style={{ fontSize: 80, fontWeight: 300, lineHeight: 0.85, letterSpacing: -3 }}>{deg(c.temp)}</Text>
           <Text style={{ display: "block", fontSize: 22, fontStyle: "italic", fontWeight: 400, marginTop: 6, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>

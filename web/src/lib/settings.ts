@@ -19,6 +19,7 @@ export type Settings = {
   quote_style: "motivating" | "romantic" | "mixed";
   ai_tone: string;
   world_clocks: unknown; // [{label, tz}], validated by cleanWorldClocks
+  weather_art: "cat" | "icon";
 };
 
 /** Every user gets a settings row with the schema defaults the first time we see them. Idempotent. */

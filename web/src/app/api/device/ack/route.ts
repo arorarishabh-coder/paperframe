@@ -28,6 +28,6 @@ export async function POST(req: Request) {
     .eq("id", device.id);
   await recordWifiResults(device.id, b?.wifi_results);
   await recordCommandResults(device.id, b?.command_results);
-  if (b?.page === "notes" && device.user_id) await markNotesSeen(device.user_id); // read receipts for the people who wrote them
+  if (b?.page === "notes" && device.user_id) await markNotesSeen(device.user_id, b?.etag); // read receipts for the people who wrote them
   return new Response(null, { status: 204 });
 }

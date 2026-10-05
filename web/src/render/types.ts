@@ -30,6 +30,7 @@ export type WeatherData = {
   hourly: { label: string; temp: number; code: number; isDay: boolean }[]; // 8
   daily: { day: string; hi: number; lo: number; code: number; precip: number }[]; // 7; precip = max chance %
   details: { label: string; value: string }[]; // 5
+  art?: "cat" | "icon"; // the big picture: the weather cat (default) or the classic icon
 };
 
 export type PhotoData = {

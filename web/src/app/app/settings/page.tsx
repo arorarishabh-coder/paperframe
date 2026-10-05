@@ -112,6 +112,7 @@ export default async function SettingsPage() {
           quiet_start: (s.quiet_start ?? "23:00").slice(0, 5),
           quiet_end: (s.quiet_end ?? "07:00").slice(0, 5),
           quote_style: s.quote_style,
+          weather_art: s.weather_art ?? "cat",
           ai_tone: s.ai_tone,
           news_sources: NEWS_SOURCES.map((n) => n.id).filter((id) => !disabled.has(id)),
         }}

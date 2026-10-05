@@ -180,3 +180,9 @@
 - **7.14:** World Clock; frame overlays carry `tz`.
 - **Tests:** device 96 (+1 POSIX-only), e2e:device 48, connect 28, frame 26, world 11, settings 26, rls 144.
 
+## 2026-10-05: 7.15 two-way notes, 7.16 weather cat
+- **Two-way notes:** seen receipts with no button (ack of the current Notes bitmap), replies from the app, the sender's link page lists their own notes with "on the frame since" and replies. notes e2e 33 (now also: an older cached picture doesn't count as seen), rls 150.
+- **Weather cat:** 10 drawings (incl. partly-cloudy night), contact sheet script, Settings choice.
+- **prd-qa (docs/qa/QA-2026-10-05-twoway-notes-weather-cat.md):** no P0/P1. Fixed: N-1 seen gated on the acked etag; wording "On the frame since"; history no longer says "Not on the frame yet" for old notes; Reply only on family notes, labelled for screen readers; replies announced (aria-live). W-1 clouds no longer clipped and keep full stroke (computed coordinates, no scale transform); W-2 umbrella held by the cat, canopy over the ears; W-3 sun visible in partly cloudy, moon variant at night; flakes and fog cleaned up. Left (P3): Morning's note never marks seen; replies signed with the account holder's name; family polling cost; the saved-notes key is shared across links.
+- **Not yet run:** the e2e suites after these fixes (the local test server was stopped by Claude Code for low memory; waiting for the user to say when).
+

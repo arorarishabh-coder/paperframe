@@ -18,7 +18,7 @@ import { describeWeather } from "@/render/weather-codes";
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r18"; // r18: World Clock page
+const RENDER_VERSION = "r19"; // r19: weather cat
 
 /** The morning briefing is on the frame from 5 AM until 9 AM, local time (7.6). */
 const MORNING_FROM = 5;
@@ -142,7 +142,7 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
 
   // ---------------------------------------------------------------- weather (needs a city)
   if (snap && s.city) {
-    const w = weatherDataFrom(snap, s.units, s.city, clockOnly);
+    const w = { ...weatherDataFrom(snap, s.units, s.city, clockOnly), art: s.weather_art ?? "cat" };
     items.push({ page: "weather", item_id: "weather", hash: fingerprint({ ...w, clock: [dateKey, w.clock.time, w.clock.ampm] }), build: async () => ({ type: "weather", data: w }) });
   }
 

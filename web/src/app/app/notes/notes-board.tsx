@@ -145,14 +145,14 @@ export function NotesBoard({ notes, history, defaultAuthor, hasLink }: { notes: 
 }
 
 /** Seen receipt + replies + a reply box: two-way notes without a button on the frame. */
-function Conversation({ note }: { note: NoteRow }) {
+function Conversation({ note, past = false }: { note: NoteRow; past?: boolean }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   return (
     <div style={{ display: "grid", gap: 4 }}>
-      <span className={ui.fine}>{note.seen ? `Seen on the frame · ${note.seen}` : "Not on the frame yet"}</span>
+      {note.seen ? <span className={ui.fine}>{`On the frame since ${note.seen}`}</span> : past ? null : <span className={ui.fine}>Not on the frame yet</span>}
       {note.replies.map((r, i) => (
         <span key={i} style={{ borderLeft: "2px solid var(--rule)", paddingLeft: 8 }}>
           <span className={ui.fine}>{`${r.author ?? "Reply"} · ${r.when}: `}</span>
@@ -179,9 +179,11 @@ function Conversation({ note }: { note: NoteRow }) {
           </button>
         </form>
       ) : (
-        <button type="button" className={ui.link} style={{ justifySelf: "start" }} onClick={() => setOpen(true)}>
-          {note.viaLink ? "Reply" : "Add a reply"}
-        </button>
+        note.viaLink ? (
+          <button type="button" className={ui.link} style={{ justifySelf: "start" }} onClick={() => setOpen(true)} aria-label={`Reply to ${note.author ?? "this note"}: ${note.body || "drawing"}`}>
+            Reply
+          </button>
+        ) : null
       )}
       {error ? (
         <span className={ui.error} role="alert">
@@ -260,7 +262,7 @@ function PastItem({ note }: { note: NoteRow }) {
       <div style={{ display: "grid", gap: 4, minWidth: 0, flex: 1 }}>
         <NoteBody note={note} />
         <span className={ui.fine}>{[note.author, note.when, note.saved ? "saved" : null].filter(Boolean).join(" · ")}</span>
-        <Conversation note={note} />
+        <Conversation note={note} past />
         {error ? (
           <span className={ui.error} role="alert">
             {error}

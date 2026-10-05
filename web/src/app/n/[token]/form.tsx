@@ -51,7 +51,7 @@ function SentNotes({ token, version }: { token: string; version: number }) {
       <h2 className={ui.cardTitle} id="sent-h">
         Your recent notes
       </h2>
-      <ul className={ui.list}>
+      <ul className={ui.list} aria-live="polite">
         {notes.map((n) => (
           <li
             key={n.id}
@@ -63,7 +63,7 @@ function SentNotes({ token, version }: { token: string; version: number }) {
             </span>
             <span
               className={ui.fine}
-            >{`Sent ${n.when} · ${n.seen ? `seen on the frame ${n.seen}` : "not on the frame yet"}`}</span>
+            >{`Sent ${n.when} · ${n.seen ? `on the frame since ${n.seen}` : "not on the frame yet"}`}</span>
             {n.replies.map((r, i) => (
               <span
                 key={i}
