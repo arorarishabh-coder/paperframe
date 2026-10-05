@@ -18,7 +18,7 @@ fi
 
 echo "==> Installing system packages"
 apt-get update -qq
-apt-get install -y -qq python3 python3-pil python3-requests python3-gpiozero python3-lgpio python3-spidev python3-numpy git iw dnsmasq-base >/dev/null  # dnsmasq-base: NetworkManager's setup hotspot
+apt-get install -y -qq python3 python3-pil python3-requests python3-gpiozero python3-lgpio python3-spidev python3-numpy git iw dnsmasq-base tzdata-legacy >/dev/null  # dnsmasq-base: NetworkManager's setup hotspot
 
 echo "==> Enabling SPI (the e-ink HAT talks over SPI)"
 if command -v raspi-config >/dev/null; then

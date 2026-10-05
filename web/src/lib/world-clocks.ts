@@ -12,6 +12,39 @@ export function validZone(tz: unknown): tz is string {
   }
 }
 
+/**
+ * Browsers list some zones by old names (ICU/CLDR); newer Debian (the frames' OS) only knows the
+ * current IANA ones unless tzdata-legacy is installed. Store and send the current names.
+ */
+const CURRENT: Record<string, string> = {
+  "Asia/Calcutta": "Asia/Kolkata",
+  "Asia/Katmandu": "Asia/Kathmandu",
+  "Asia/Rangoon": "Asia/Yangon",
+  "Asia/Saigon": "Asia/Ho_Chi_Minh",
+  "Asia/Dacca": "Asia/Dhaka",
+  "Asia/Thimbu": "Asia/Thimphu",
+  "Asia/Ulan_Bator": "Asia/Ulaanbaatar",
+  "Asia/Macao": "Asia/Macau",
+  "Europe/Kiev": "Europe/Kyiv",
+  "Europe/Uzhgorod": "Europe/Kyiv",
+  "Europe/Zaporozhye": "Europe/Kyiv",
+  "Atlantic/Faeroe": "Atlantic/Faroe",
+  "America/Buenos_Aires": "America/Argentina/Buenos_Aires",
+  "America/Catamarca": "America/Argentina/Catamarca",
+  "America/Cordoba": "America/Argentina/Cordoba",
+  "America/Jujuy": "America/Argentina/Jujuy",
+  "America/Mendoza": "America/Argentina/Mendoza",
+  "America/Indianapolis": "America/Indiana/Indianapolis",
+  "America/Louisville": "America/Kentucky/Louisville",
+  "America/Godthab": "America/Nuuk",
+  "America/Coral_Harbour": "America/Atikokan",
+  "Africa/Asmera": "Africa/Asmara",
+  "Pacific/Truk": "Pacific/Chuuk",
+  "Pacific/Ponape": "Pacific/Pohnpei",
+  "Pacific/Enderbury": "Pacific/Kanton",
+};
+export const currentZone = (tz: string) => CURRENT[tz] ?? tz;
+
 /** "America/Los_Angeles" → "Los Angeles". */
 export function cityOf(tz: string): string {
   return (tz.split("/").pop() ?? tz).replace(/_/g, " ");
@@ -23,7 +56,7 @@ export function cleanWorldClocks(raw: unknown): WorldClock[] {
   return raw
     .filter((w): w is WorldClock => !!w && typeof w === "object" && validZone((w as WorldClock).tz))
     .slice(0, WORLD_MAX)
-    .map((w) => ({ tz: w.tz, label: (typeof w.label === "string" && w.label.trim() ? w.label.trim() : cityOf(w.tz)).slice(0, 30) }));
+    .map((w) => ({ tz: currentZone(w.tz), label: (typeof w.label === "string" && w.label.trim() ? w.label.trim() : cityOf(currentZone(w.tz))).slice(0, 30) }));
 }
 
 /** Minutes east of UTC for `tz` at `at`. */

@@ -118,7 +118,7 @@ export default async function SettingsPage() {
         timezones={Intl.supportedValuesOf("timeZone")}
       />
       <ConnectedCard accounts={accounts} mailStatus={mailStatus} />
-      <WorldClockCard initial={cleanWorldClocks(s.world_clocks)} timezones={Intl.supportedValuesOf("timeZone")} />
+      <WorldClockCard initial={cleanWorldClocks(s.world_clocks)} />
       <PlacesCard home={home} places={placeStatus} connected={routesConfigured()} />
       <IphoneCard status={iphone} />
       {isAdmin ? <PeopleCard ownerEmail={user.email ?? ""} invites={invites} /> : null}

@@ -74,21 +74,23 @@ try {
   check("Settings has a World Clock card", (await card.count()) === 1);
 
   await card.getByRole("button", { name: "Add a place" }).click();
-  await card.getByLabel("Place 1 time zone").fill("Mars/Olympus");
   await card.getByRole("button", { name: "Save places" }).click();
   await card.getByRole("alert").waitFor();
-  check("a made-up time zone is refused", (await card.getByRole("alert").innerText()).includes("pick a time zone"));
+  check("a place that wasn't picked is refused", (await card.getByRole("alert").innerText()).includes("search for a city or country"));
 
-  await card.getByLabel("Place 1 time zone").fill("Europe/London");
+  // Search by city (Mumbai) and by country (Sweden), as people think of places.
+  await card.getByLabel("Place 1: city or country").fill("Mumbai");
+  await card.getByRole("list", { name: "Matches for place 1" }).getByRole("button", { name: /^Mumbai, .*India/ }).first().click();
   await card.getByRole("button", { name: "Add a place" }).click();
-  await card.getByLabel("Place 2 time zone").fill("Asia/Kolkata");
-  await card.getByLabel("Place 2 name on the frame").fill("Mom & Dad");
-  check("each place shows its current time while editing", /Now \d{1,2}:\d{2}/.test(await card.innerText()));
+  await card.getByLabel("Place 2: city or country").fill("Sweden");
+  await card.getByRole("list", { name: "Matches for place 2" }).getByRole("button", { name: /^Sweden/ }).first().click();
+  await card.getByLabel("Place 2 name on the frame").fill("Family in Sweden");
+  check("each place shows where it is and its time now", /India · now \w{3} \d{1,2}:\d{2}/.test(await card.innerText()));
   await card.getByRole("button", { name: "Move place 2 up" }).click();
   await card.getByRole("button", { name: "Save places" }).click();
   await card.getByRole("status").waitFor();
   const { data: s } = await admin.from("settings").select("world_clocks, page_order").eq("user_id", owner.id).single();
-  check("places saved in order, blank name → city", s.world_clocks.map((w) => `${w.label}|${w.tz}`).join() === "Mom & Dad|Asia/Kolkata,London|Europe/London", JSON.stringify(s.world_clocks));
+  check("places saved in order with the right zones (Sweden → Stockholm, Mumbai → Kolkata)", s.world_clocks.map((w) => `${w.label}|${w.tz}`).join() === "Family in Sweden|Europe/Stockholm,Mumbai|Asia/Kolkata", JSON.stringify(s.world_clocks));
   check("World Clock sits after Home in the rotation", s.page_order.indexOf("world") === s.page_order.indexOf("home") + 1, s.page_order.join(","));
 
   await tick("render", owner.id);
@@ -97,7 +99,7 @@ try {
   const sync = await (await fetch(BASE + "/api/device/sync", { headers: { Authorization: `Bearer ${reg.device_token}` } })).json();
   const world = (sync.pages ?? []).find((x) => x.type === "world");
   const ov = world?.items?.[0]?.overlays ?? [];
-  check("the frame gets one ticking clock per place, each in its zone", ov.length === 2 && ov[0].tz === "Asia/Kolkata" && ov[1].tz === "Europe/London" && ov.every((o) => o.kind === "clock" && o.box.length === 4), JSON.stringify(ov.map((o) => o.tz)));
+  check("the frame gets one ticking clock per place, each in its zone", ov.length === 2 && ov[0].tz === "Europe/Stockholm" && ov[1].tz === "Asia/Kolkata" && ov.every((o) => o.kind === "clock" && o.box.length === 4), JSON.stringify(ov.map((o) => o.tz)));
   if (world?.items?.[0]) {
     const img = Buffer.from(await (await fetch(`${BASE}${world.items[0].image_url}`, { headers: { Authorization: `Bearer ${reg.device_token}` } })).arrayBuffer());
     fs.writeFileSync(SHOTS + "world-frame.png", img);

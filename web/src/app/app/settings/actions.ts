@@ -114,7 +114,7 @@ export async function findPlaces(query: string) {
     if (!res.ok) throw new UserError("City search is unavailable right now. Try again shortly.");
     const body = (await res.json()) as { results?: { name: string; admin1?: string; country?: string; latitude: number; longitude: number; timezone?: string }[] };
     return (body.results ?? []).map<Place>((r) => ({
-      label: [r.name, r.admin1, r.country].filter(Boolean).join(", "),
+      label: [r.name, r.admin1, r.country].filter((v, i, all) => v && all.indexOf(v) === i).join(", "), // "Sweden", not "Sweden, Sweden"
       lat: r.latitude,
       lon: r.longitude,
       timezone: r.timezone ?? null,
