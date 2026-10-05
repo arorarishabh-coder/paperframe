@@ -2,12 +2,14 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { after } from "next/server";
 import { overlaysFor } from "@/render";
+import { worldOverlays } from "@/render/world-layout";
+import { cleanWorldClocks } from "@/lib/world-clocks";
 import type { PageType } from "@/render/types";
 import type { Settings } from "@/lib/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureRendered, type RenderedItem } from "./render-store";
 
-const PAGE_TYPES: PageType[] = ["morning", "agenda", "day", "home", "weather", "photos", "portfolio", "news", "notes", "commute", "reminders"];
+const PAGE_TYPES: PageType[] = ["morning", "agenda", "day", "home", "world", "weather", "photos", "portfolio", "news", "notes", "commute", "reminders"];
 const hhmm = (t: string | null) => (t ? t.slice(0, 5) : null);
 const STALE_MS = 10 * 60 * 1000;
 
@@ -74,7 +76,7 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
           id: r.item_id,
           image_url: `/api/device/image/${type}/${encodeURIComponent(r.item_id)}`,
           etag: r.etag,
-          overlays: overlaysFor(type),
+          overlays: type === "world" ? worldOverlays(cleanWorldClocks(settings.world_clocks).map((w) => w.tz)) : overlaysFor(type),
         })),
       })),
   };

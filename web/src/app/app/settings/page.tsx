@@ -11,6 +11,8 @@ import { accessFor, getLink } from "@/lib/data/calendar";
 import { configured, PROVIDERS, PROVIDER_NAMES, ReconnectError } from "@/lib/data/oauth";
 import { listCalendars } from "@/lib/data/remote-calendars";
 import { ConnectedCard, type AccountStatus } from "./connected-card";
+import { WorldClockCard } from "./world-card";
+import { cleanWorldClocks } from "@/lib/world-clocks";
 import ui from "../ui.module.css";
 
 export const metadata = { title: "Settings · Paperframe" };
@@ -116,6 +118,7 @@ export default async function SettingsPage() {
         timezones={Intl.supportedValuesOf("timeZone")}
       />
       <ConnectedCard accounts={accounts} mailStatus={mailStatus} />
+      <WorldClockCard initial={cleanWorldClocks(s.world_clocks)} timezones={Intl.supportedValuesOf("timeZone")} />
       <PlacesCard home={home} places={placeStatus} connected={routesConfigured()} />
       <IphoneCard status={iphone} />
       {isAdmin ? <PeopleCard ownerEmail={user.email ?? ""} invites={invites} /> : null}

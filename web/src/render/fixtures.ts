@@ -381,6 +381,36 @@ export function stressInputs(): Record<string, RenderInput> {
       },
     },
     "stress-day-empty": { type: "day", data: { clock, today: [], next: null, mail: { tasks: [], note: "From 3 emails · 7:00 AM" } } },
+    world: {
+      type: "world",
+      data: {
+        clock,
+        places: [
+          { label: "Dallas", tz: "America/Chicago", time: "9:30", ampm: "PM", date: "Sun, Oct 4", offset: "Home" },
+          { label: "London", tz: "Europe/London", time: "3:30", ampm: "AM", date: "Mon, Oct 5", offset: "+6 h" },
+          { label: "New Delhi", tz: "Asia/Kolkata", time: "8:00", ampm: "AM", date: "Mon, Oct 5", offset: "+10 h 30 m" },
+          { label: "Tokyo", tz: "Asia/Tokyo", time: "11:30", ampm: "AM", date: "Mon, Oct 5", offset: "+14 h" },
+        ],
+      },
+    },
+    "world-1": { type: "world", data: { clock, places: [{ label: "New Delhi", tz: "Asia/Kolkata", time: "8:00", ampm: "AM", date: "Monday, October 5", offset: "+10 h 30 m" }] } },
+    "world-2": {
+      type: "world",
+      data: {
+        clock,
+        places: [
+          { label: "Mom & Dad, Chandigarh", tz: "Asia/Kolkata", time: "12:00", ampm: "AM", date: "Mon, Oct 5", offset: "+10 h 30 m" },
+          { label: "San Francisco", tz: "America/Los_Angeles", time: "11:30", ampm: "AM", date: "Sun, Oct 4", offset: "−2 h" },
+        ],
+      },
+    },
+    "stress-world-6": {
+      type: "world",
+      data: {
+        clock,
+        places: ["Honolulu", "San Francisco", "New York", "London", "Kathmandu", "Auckland"].map((label, i) => ({ label, tz: "UTC", time: ["10:45", "12:45", "3:45", "8:45", "1:30", "7:45"][i], ampm: i < 4 ? "PM" : "AM", date: i < 4 ? "Sun, Oct 4" : "Mon, Oct 5", offset: ["−5 h", "−2 h", "+1 h", "+6 h", "+10 h 45 m", "+18 h"][i] })),
+      },
+    },
     "stress-agenda-quiet": { type: "agenda", data: { clock, days: [{ label: "Today", events: [] }, { label: "Tomorrow", events: [{ time: "9:00 AM", title: "Dentist", location: null }] }] } },
     "stress-reminders-empty": { type: "reminders", data: { clock, list: "Groceries", updated: "7:05 AM", items: [] } },
     "stress-morning-sparse": {

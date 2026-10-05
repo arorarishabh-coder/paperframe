@@ -1,8 +1,9 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { RenderInput } from "@/render";
-import type { AgendaData, DayData, Clock, CommuteData, HomeData, MorningData, NewsData, NotesData, Now, PageType, PortfolioData, RemindersData } from "@/render/types";
+import type { AgendaData, DayData, WorldData, Clock, CommuteData, HomeData, MorningData, NewsData, NotesData, Now, PageType, PortfolioData, RemindersData } from "@/render/types";
 import { noteWhen } from "@/lib/notes-text";
+import { cleanWorldClocks, worldPlace } from "@/lib/world-clocks";
 import { loadDoodle } from "@/lib/doodle";
 import { NEWS_SOURCES } from "@/lib/news-sources";
 import type { Settings } from "@/lib/settings";
@@ -17,7 +18,7 @@ import { describeWeather } from "@/render/weather-codes";
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r17"; // r17: My Day page
+const RENDER_VERSION = "r18"; // r18: World Clock page
 
 /** The morning briefing is on the frame from 5 AM until 9 AM, local time (7.6). */
 const MORNING_FROM = 5;
@@ -381,6 +382,15 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
       .sort((a, b) => a.sort - b.sort)
       .map(({ time, title, location }) => ({ time, title, location })),
   }));
+  // ---------------------------------------------------------------- World Clock (places from Settings)
+  const worldPlaces = cleanWorldClocks(s.world_clocks);
+  if (worldPlaces.length) {
+    const at = new Date();
+    const data: WorldData = { clock: clockOnly, places: worldPlaces.map((w) => worldPlace(w, s.timezone, at)) };
+    // The date and offset change at most hourly; the frame ticks the minutes itself.
+    items.push({ page: "world", item_id: "world", hash: fingerprint({ p: data.places.map((x) => [x.label, x.tz, x.date, x.offset]) }), build: async () => ({ type: "world", data }) });
+  }
+
   // ---------------------------------------------------------------- My Day: today + email tasks
   const { data: msLink } = await db.from("oauth_links").select("mail_enabled").eq("user_id", uid).eq("provider", "microsoft").maybeSingle();
   const { data: mt } = msLink?.mail_enabled ? await db.from("mail_tasks").select("tasks, mail_count, updated_at").eq("user_id", uid).maybeSingle() : { data: null };

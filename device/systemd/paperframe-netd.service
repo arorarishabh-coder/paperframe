@@ -1,7 +1,11 @@
 [Unit]
-Description=Paperframe Wi-Fi keeper (reconnect, setup hotspot, clock)
+Description=Paperframe Wi-Fi keeper (reconnect, setup hotspot, clock, remote commands, updates)
 Wants=NetworkManager.service
 After=NetworkManager.service
+# If an update leaves it unable to start, give up after 5 tries and roll the update back.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+OnFailure=paperframe-rollback.service
 
 [Service]
 Type=simple

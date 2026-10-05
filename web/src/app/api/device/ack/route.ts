@@ -1,6 +1,7 @@
 import { authDevice, unauthorized } from "@/lib/device/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cleanNet, recordWifiResults } from "@/lib/device/wifi";
+import { cleanHealth, recordCommandResults } from "@/lib/device/commands";
 
 export const runtime = "nodejs";
 
@@ -21,8 +22,10 @@ export async function POST(req: Request) {
       ...(typeof b?.log_tail === "string" ? { log_tail: str(b.log_tail, 20_000) } : {}),
       ...(b?.net !== undefined ? { net: cleanNet(b.net) } : {}),
       ...(typeof b?.time_ok === "boolean" ? { time_ok: b.time_ok } : {}),
+      ...(b?.health !== undefined ? { health: cleanHealth(b.health) } : {}),
     })
     .eq("id", device.id);
   await recordWifiResults(device.id, b?.wifi_results);
+  await recordCommandResults(device.id, b?.command_results);
   return new Response(null, { status: 204 });
 }

@@ -35,6 +35,7 @@ def main() -> int:
     shutil.copytree(ROOT / "paperframe", kit / "paperframe", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     shutil.copytree(ROOT / "systemd", kit / "systemd")
     (kit / "repair.sh").write_bytes((ROOT / "tools" / "repair" / "repair.sh").read_bytes().replace(b"\r\n", b"\n"))
+    (kit / "net-report.sh").write_bytes((ROOT / "tools" / "repair" / "net-report.sh").read_bytes().replace(b"\r\n", b"\n"))
     (kit / "wifi.txt").write_text("", encoding="utf-8")
     if a.actions_on:
         (kit / "actions-on").write_text("approved by the owner\n", encoding="utf-8")

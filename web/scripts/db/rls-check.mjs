@@ -170,6 +170,8 @@ await check("user cannot queue a network directly", A, "insert into wifi_request
 await check("anon cannot read Wi-Fi requests", "anon", "select * from wifi_requests", "error:42501");
 await check("a finished request can't keep its password", "admin", "update wifi_requests set status = 'saved' where ssid = 'Lake House'", "error:23514");
 await check("user cannot write the frame's report", A, "update devices set net = null where id = $1", (g) => g.startsWith("error:42501") || g === "ok:0", [dev.id]);
+await check("world clock: at most 6 places", A, "update settings set world_clocks = (select jsonb_agg(jsonb_build_object('label','x','tz','UTC')) from generate_series(1,7)) where user_id = $1", "error:23514", [A]);
+await check("settings accept the world page", A, "update settings set page_order = array['home','world'] where user_id=$1", "ok:1", [A]);
 console.log("-- internal tables and TRUNCATE");
 await check("user cannot read rate_events", A, "select * from rate_events", "error:42501");
 await check("user cannot read _migrations", A, "select * from _migrations", "error:42501");

@@ -2,6 +2,7 @@
 // Uses two throwaway test accounts and removes everything it creates.
 // Usage: start a server (e.g. port 3001), then:  E2E_BASE=http://127.0.0.1:3001 node scripts/e2e-device.mjs
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -50,7 +51,7 @@ try {
   // ---------- 1. the real agent boots and registers
   agent = spawn("python", ["-m", "paperframe"], {
     cwd: path.join(process.cwd(), "..", "device"),
-    env: { ...process.env, PAPERFRAME_CONFIG: path.join(tmp, "none.toml"), PAPERFRAME_SERVER: BASE, PAPERFRAME_DISPLAY: "mock", PAPERFRAME_STATE_DIR: path.join(tmp, "state"), PAPERFRAME_MOCK_OUT: path.join(tmp, "frames"), PAPERFRAME_NET_RUN: path.join(tmp, "run") },
+    env: { ...process.env, PAPERFRAME_CONFIG: path.join(tmp, "none.toml"), PAPERFRAME_SERVER: BASE, PAPERFRAME_DISPLAY: "mock", PAPERFRAME_STATE_DIR: path.join(tmp, "state"), PAPERFRAME_MOCK_OUT: path.join(tmp, "frames"), PAPERFRAME_NET_RUN: path.join(tmp, "run"), PAPERFRAME_NETD_STATE: path.join(tmp, "netd") },
   });
   let log = "";
   agent.stdout.on("data", (d) => (log += d));
@@ -134,6 +135,41 @@ try {
     const forged = await fetch(`${BASE}/api/device/ack`, { method: "POST", headers: { ...devHeaders, "Content-Type": "application/json" }, body: JSON.stringify({ page: "home", net: { state: "online", ssid: "x".repeat(500), signal: 999, known: ["a", 5], password: "leak" } }) });
     const dev = (await admin.from("devices").select("net").eq("id", st.device_id).single()).data;
     check("the frame's report is whitelisted (no extra fields, bounded)", forged.status === 204 && dev.net.ssid.length === 64 && dev.net.signal === null && !("password" in dev.net) && dev.net.known.length === 1);
+  }
+
+  // ---------- 4c. remote management: commands ride the check-in; results come back in the ack
+  {
+    const { data: cmds } = await admin.from("device_commands").insert([
+      { device_id: st.device_id, user_id: u1.id, kind: "refresh" },
+      { device_id: st.device_id, user_id: u1.id, kind: "reboot" },
+    ]).select("id, kind");
+    const refresh = cmds.find((c) => c.kind === "refresh"), reboot = cmds.find((c) => c.kind === "reboot");
+    let row = null;
+    for (let i = 0; i < 90 && row?.status !== "done"; i++) {
+      await sleep(1000);
+      row = (await admin.from("device_commands").select("status, result").eq("id", refresh.id).single()).data;
+    }
+    check("a Refresh command reaches the frame and comes back done", row?.status === "done" && row.result === "redrawn", JSON.stringify(row));
+    const cmdFile = path.join(tmp, "state", "commands", `${reboot.id}.json`);
+    check("a Reboot command is handed to the root service (id + kind only)", fs.existsSync(cmdFile) && Object.keys(JSON.parse(fs.readFileSync(cmdFile, "utf8"))).join() === "id,kind");
+    // Stand in for paperframe-netd: it rebooted and left its result where the agent reads it.
+    fs.rmSync(cmdFile, { force: true });
+    fs.mkdirSync(path.join(tmp, "netd", "command-results"), { recursive: true });
+    fs.writeFileSync(path.join(tmp, "netd", "command-results", `${reboot.id}.json`), JSON.stringify({ id: reboot.id, ok: true, result: "rebooted" }));
+    row = null;
+    for (let i = 0; i < 90 && row?.status !== "done"; i++) {
+      await sleep(1000);
+      row = (await admin.from("device_commands").select("status, result").eq("id", reboot.id).single()).data;
+    }
+    row = (await admin.from("device_commands").select("status, result").eq("id", reboot.id).single()).data;
+    check("the root service's result reaches the app", row?.status === "done" && row.result === "rebooted", JSON.stringify(row));
+    const health = (await admin.from("devices").select("health").eq("id", st.device_id).single()).data?.health;
+    check("the frame reports its health", health && typeof health.at === "string");
+    const upd = await fetch(`${BASE}/api/device/update`, { headers: devHeaders });
+    const rel = await upd.json();
+    const blob = Buffer.from(await (await fetch(`${BASE}${rel.url}`)).arrayBuffer());
+    check("the update endpoint names the current release, and its bundle matches the checksum", upd.status === 200 && createHash("sha256").update(blob).digest("hex") === rel.sha256 && blob.length === rel.size, `${rel.version} ${blob.length} B`);
+    check("an unknown frame can't ask for updates", (await fetch(`${BASE}/api/device/update`, { headers: { Authorization: "Bearer not-a-real-token-xxxxxxxxxxxx" } })).status === 401);
   }
 
   // ---------- 5. isolation between accounts

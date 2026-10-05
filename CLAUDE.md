@@ -5,7 +5,7 @@ E-ink frame (Pi + Waveshare 7.5" 800×480 B/W) + Next.js PWA. Spec: `docs/PRD.md
 ## Layout
 - `web/` — Next.js (App Router, TS) on Vercel. PWA + APIs + job endpoints + renderer. Photos and panel bitmaps live in Supabase Storage (no Cloudflare).
 - `web/src/render/` — the ONLY page renderer (satori → resvg → sharp, 1-bit at threshold 190; `PANEL_MODE` in dither.ts). Pages: home, weather, photos, portfolio, news. `npm run render:samples` writes `out/*.png` for QA. Used by both PWA preview and device sync. Never fork it.
-- `device/` — Python 3.11 agent for Raspberry Pi OS Lite (systemd). Displays PNGs only; no layout, no AI, no third-party API calls.
+- `device/` — Python 3.11+ agent for Raspberry Pi OS Lite (systemd; the user's Pi runs Debian 13 trixie, Python 3.13). Displays PNGs only; no layout, no AI, no third-party API calls. Root helper `paperframe-netd` keeps Wi-Fi, runs remote commands and OTA updates. **Any change under `device/` bumps `__version__` and runs `npm run device:bundle`** (a test fails otherwise); frames update from the app's Manage panel.
 - `supabase/migrations/` — schema + RLS. Contracts in `docs/CONTRACTS.md`.
 
 ## Guardrails

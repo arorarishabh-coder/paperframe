@@ -3,14 +3,15 @@ import { ensureSettings } from "@/lib/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { queueRender } from "@/lib/data/queue-render";
 import { isUsable, loadSnapshot } from "@/lib/data/weather";
-import { FrameCard, type Frame, type WifiRequest } from "./frame-card";
+import { FrameCard, type Frame, type FrameCommand, type WifiRequest } from "./frame-card";
+import { LATEST } from "@/lib/device/commands";
 import { PagePreview, type Slide } from "./page-preview";
 import { WeatherCard } from "./weather-card";
 import styles from "./home.module.css";
 
 export const metadata = { title: "Home · Paperframe" };
 
-const LABELS: Record<string, string> = { morning: "Morning", agenda: "Agenda", day: "My Day", home: "Home", weather: "Weather", photos: "Photo", portfolio: "Portfolio", news: "Briefing", notes: "Notes", commute: "Commute", reminders: "Reminders" };
+const LABELS: Record<string, string> = { morning: "Morning", agenda: "Agenda", day: "My Day", world: "World Clock", home: "Home", weather: "Weather", photos: "Photo", portfolio: "Portfolio", news: "Briefing", notes: "Notes", commute: "Commute", reminders: "Reminders" };
 
 export default async function Home() {
   const { supabase, user } = await requirePageUser();
@@ -18,7 +19,7 @@ export default async function Home() {
   // RLS returns only this user's frames, and only the safe columns.
   const { data: frames } = await supabase
     .from("devices")
-    .select("id, name, last_sync_at, current_page, agent_version, battery, net, time_ok")
+    .select("id, name, last_sync_at, current_page, agent_version, battery, net, time_ok, health")
     .order("claimed_at", { ascending: false })
     .limit(1);
   const frame = (frames?.[0] as Frame | undefined) ?? null;
@@ -27,6 +28,11 @@ export default async function Home() {
     ? await createAdminClient().from("wifi_requests").select("id, ssid, status, error, created_at").eq("device_id", frame.id).eq("user_id", user.id).order("created_at", { ascending: false }).limit(10)
     : { data: [] };
   const wifi: WifiRequest[] = (wifiRows ?? []).map((w) => ({ id: w.id, ssid: w.ssid, status: w.status, error: w.error }));
+  // Remote commands (server-only table): the last few, for the Manage panel.
+  const { data: cmdRows } = frame
+    ? await createAdminClient().from("device_commands").select("id, kind, status, result, created_at").eq("device_id", frame.id).eq("user_id", user.id).order("created_at", { ascending: false }).limit(6)
+    : { data: [] };
+  const commands: FrameCommand[] = (cmdRows ?? []).map((c) => ({ id: c.id, kind: c.kind, status: c.status, result: c.result, created_at: c.created_at }));
   const settings = await ensureSettings(user.id);
   const pages = settings.page_order.filter((p) => settings.pages_enabled.includes(p));
 
@@ -61,7 +67,7 @@ export default async function Home() {
         <div className="label" id="device-h">
           Frame
         </div>
-        <FrameCard frame={frame} wifi={wifi} timeZone={settings.timezone} pages={pages.filter((p) => (rows ?? []).some((r) => r.page === p))} />
+        <FrameCard frame={frame} wifi={wifi} commands={commands} latest={LATEST.version} timeZone={settings.timezone} pages={pages.filter((p) => (rows ?? []).some((r) => r.page === p))} />
       </section>
 
       <WeatherCard city={settings.city} weather={weather} />

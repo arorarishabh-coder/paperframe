@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { attempt, requireUser, UserError } from "@/lib/auth";
 import { encryptToken } from "@/lib/data/oauth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { allow } from "@/lib/device/rate-limit";
 
 /** Rename runs as the user: RLS + the column grant allow changing only `name` on their own frame. */
 export async function renameFrame(id: unknown, name: unknown) {
@@ -46,6 +47,27 @@ export async function removeFrameWifi(id: unknown) {
     if (typeof id !== "string") throw new UserError("Invalid request.");
     const { user } = await requireUser();
     await createAdminClient().from("wifi_requests").delete().eq("id", id).eq("user_id", user.id);
+    revalidatePath("/app");
+  });
+}
+
+const COMMANDS = ["refresh", "restart", "reboot", "wifi_setup", "send_logs", "update"] as const;
+
+/** Queue a remote command for the owner's frame; it runs at the frame's next check-in (about a minute). */
+export async function sendFrameCommand(frameId: unknown, kind: unknown) {
+  return attempt(async () => {
+    if (typeof frameId !== "string" || !(COMMANDS as readonly unknown[]).includes(kind)) throw new UserError("Invalid request.");
+    const { supabase, user } = await requireUser();
+    const { data: frame } = await supabase.from("devices").select("id").eq("id", frameId).maybeSingle(); // RLS: own frames only
+    if (!frame) throw new UserError("Frame not found.");
+    if (!(await allow(`command:${user.id}`, 30, 3600))) throw new UserError("Lots of commands just now. Try again in a little while.");
+    const db = createAdminClient();
+    // One of each kind in flight at a time: tapping twice doesn't reboot twice.
+    const { data: open } = await db.from("device_commands").select("id").eq("device_id", frameId).eq("kind", kind as string).in("status", ["pending", "sent"]).limit(1);
+    if (!open?.length) {
+      const { error } = await db.from("device_commands").insert({ device_id: frameId, user_id: user.id, kind: kind as string });
+      if (error) throw new Error(error.message);
+    }
     revalidatePath("/app");
   });
 }

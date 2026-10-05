@@ -3,6 +3,7 @@ import { buildManifest, etagOf } from "@/lib/device/manifest";
 import { withFreshClaimCode } from "@/lib/device/claim-code";
 import { ensureSettings } from "@/lib/settings";
 import { pendingWifi } from "@/lib/device/wifi";
+import { commandsFor, LATEST } from "@/lib/device/commands";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
@@ -35,12 +36,11 @@ export async function GET(req: Request) {
 
   await db.from("devices").update({ last_sync_at: now.toISOString() }).eq("id", device.id);
   const settings = await ensureSettings(device.user_id);
-  const { body, etag } = await buildManifest(settings, device.push_requested_at, device.push_page);
-  // Networks added in the app ("before you move"): only to this frame, over its own token.
-  const wifi = await pendingWifi(device.id, device.user_id);
-  if (wifi.length) {
-    const withWifi = { ...body, config: { ...body.config, wifi_add: wifi } };
-    return reply(withWifi, etagOf(withWifi), req);
-  }
-  return reply(body, etag, req);
+  const { body } = await buildManifest(settings, device.push_requested_at, device.push_page);
+  // Networks added in the app ("before you move") and remote commands: only to this frame and
+  // its current owner, over its own token. The latest software version lets the frame say "update available".
+  const [wifi, commands] = await Promise.all([pendingWifi(device.id, device.user_id), commandsFor(device.id, device.user_id)]);
+  const extra = { ...(wifi.length ? { wifi_add: wifi } : {}), ...(commands.length ? { commands } : {}), latest_version: LATEST.version };
+  const full = { ...body, config: { ...body.config, ...extra } };
+  return reply(full, etagOf(full), req);
 }

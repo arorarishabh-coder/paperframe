@@ -20,6 +20,9 @@ log = logging.getLogger(__name__)
 RUN_DIR = Path(os.environ.get("PAPERFRAME_NET_RUN", "/run/paperframe"))  # netd's (root) runtime dir; tests point it elsewhere
 STATUS = RUN_DIR / "net.json"
 RESULTS_DIR = RUN_DIR / "wifi-results"  # root-owned; the agent only reads
+NETD_STATE = Path(os.environ.get("PAPERFRAME_NETD_STATE", "/var/lib/paperframe-net"))
+CMD_RESULTS_DIR = NETD_STATE / "command-results"  # root-owned and persistent (a reboot's result survives it)
+ROOT_COMMANDS = {"reboot", "wifi_setup", "update"}  # done by netd (root); the agent does the rest
 REQUEST_ID = re.compile(r"^[0-9a-f-]{36}$")
 
 
@@ -63,6 +66,32 @@ def write_request(requests_dir: Path, req: dict[str, Any]) -> bool:
         json.dump({"id": rid, "ssid": ssid, "psk": psk}, f)
     os.replace(tmp, target)
     return True
+
+
+def write_command(commands_dir: Path, cmd: dict[str, Any]) -> bool:
+    """Queue a root command (reboot, wifi_setup, update) for netd. Only the id and kind travel."""
+    cid, kind = str(cmd.get("id", "")), cmd.get("kind")
+    if not REQUEST_ID.match(cid) or kind not in ROOT_COMMANDS:
+        return False
+    commands_dir.mkdir(parents=True, exist_ok=True)
+    target = commands_dir / f"{cid}.json"
+    if not target.exists():
+        tmp = commands_dir / f".{cid}.tmp"
+        tmp.write_text(json.dumps({"id": cid, "kind": kind}), encoding="utf-8")
+        os.replace(tmp, target)
+    return True
+
+
+def read_command_results(results_dir: Path = CMD_RESULTS_DIR) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for p in sorted(results_dir.glob("*.json")) if results_dir.exists() else []:
+        try:
+            r = json.loads(p.read_text(encoding="utf-8"))
+            if REQUEST_ID.match(str(r.get("id", ""))):
+                out.append({"id": r["id"], "ok": bool(r.get("ok")), "result": str(r.get("result") or "")[:300] or None})
+        except (OSError, ValueError):
+            pass
+    return out
 
 
 def read_results(results_dir: Path = RESULTS_DIR) -> list[dict[str, Any]]:

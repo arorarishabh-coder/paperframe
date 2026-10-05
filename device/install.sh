@@ -106,6 +106,8 @@ timedatectl set-ntp true 2>/dev/null || true
 echo "==> Installing and starting the services"
 cp "$SRC_DIR/systemd/paperframe.service" /etc/systemd/system/paperframe.service
 cp "$SRC_DIR/systemd/paperframe-netd.service" /etc/systemd/system/paperframe-netd.service
+cp "$SRC_DIR/systemd/paperframe-rollback.service" /etc/systemd/system/paperframe-rollback.service
+install -m 755 "$SRC_DIR/systemd/paperframe-rollback.sh" /usr/local/sbin/paperframe-rollback
 systemctl daemon-reload
 systemctl enable --now paperframe-leds.service
 systemctl enable paperframe.service paperframe-netd.service

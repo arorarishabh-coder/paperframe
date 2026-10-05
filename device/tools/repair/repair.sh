@@ -55,6 +55,29 @@ if [ -d "$KIT/paperframe" ]; then
   echo "dnsmasq-base present: $(dpkg -s dnsmasq-base >/dev/null 2>&1 && echo yes || echo NO - the setup network needs it)"
 fi
 
+# 3b. A network report 3 minutes after every normal boot, while this kit is on the card.
+if [ -f "$KIT/net-report.sh" ]; then
+  install -m 755 "$KIT/net-report.sh" /usr/local/sbin/paperframe-net-report
+  cat > /etc/systemd/system/paperframe-net-report.service <<'EOF'
+[Unit]
+Description=Paperframe: write a network report onto the SD card (repair kit)
+ConditionPathIsDirectory=/boot/firmware/paperframe-repair
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/paperframe-net-report
+EOF
+  cat > /etc/systemd/system/paperframe-net-report.timer <<'EOF'
+[Unit]
+Description=Paperframe network report 3 minutes after boot
+[Timer]
+OnBootSec=3min
+[Install]
+WantedBy=timers.target
+EOF
+  systemctl enable paperframe-net-report.timer 2>/dev/null
+  echo "== network report scheduled (3 min after each boot)"
+fi
+
 # 4. Optional: a Wi-Fi network typed into wifi.txt (two lines: name, then password). Deleted after.
 if [ -s "$KIT/wifi.txt" ]; then
   SSID=$(sed -n '1p' "$KIT/wifi.txt" | tr -d '\r')

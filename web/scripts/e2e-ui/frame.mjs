@@ -119,6 +119,30 @@ try {
     check("it shows as waiting for the frame", (await p.getByText("Lake House: waiting for the frame").count()) === 1);
     check("phone: no horizontal overflow with the Wi-Fi panel open", (await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) === 0);
     await p.locator("section", { has: p.locator("#device-h") }).screenshot({ path: SHOTS + "frame-card-offline-wifi.png" });
+    // Manage frame (remote management)
+    p.on("dialog", (dlg) => dlg.accept());
+    await admin.from("devices").update({ agent_version: "0.1.0" }).eq("id", deviceId);
+    await p.reload({ waitUntil: "networkidle" });
+    await p.getByText("Manage frame").click();
+    check("a frame too old for commands says so (no dead buttons)", (await p.getByText(/older than remote management/).count()) === 1 && (await p.getByRole("button", { name: "Refresh screen" }).count()) === 0);
+    await admin.from("devices").update({ agent_version: "0.2.0", health: { uptime_s: 7200, netd: "on", update: null, at: new Date().toISOString() } }).eq("id", deviceId);
+    await p.reload({ waitUntil: "networkidle" });
+    await p.getByText("Manage frame").click();
+    check("Manage shows the frame's health", (await p.getByText(/software 0\.2\.0 .* running 2 h .* Wi-Fi keeper on/).count()) === 1);
+    check("an older frame is offered the update", (await p.getByRole("button", { name: /^Update to \d/ }).count()) === 1);
+    await p.getByRole("button", { name: "Refresh screen" }).click();
+    await p.getByText(/Queued|Sent/).first().waitFor();
+    await p.getByRole("button", { name: "Refresh screen" }).click(); // twice: still one in flight
+    await p.getByRole("button", { name: /^Update to \d/ }).click();
+    await waitGone(async () => (await admin.from("device_commands").select("id").eq("device_id", deviceId)).data?.length >= 2);
+    const { data: cmds } = await admin.from("device_commands").select("kind, status").eq("device_id", deviceId).order("created_at");
+    check("commands are queued once each for the frame", cmds?.map((c) => `${c.kind}:${c.status}`).join() === "refresh:pending,update:pending", JSON.stringify(cmds));
+    await p.reload({ waitUntil: "networkidle" });
+    await p.getByText("Manage frame").click();
+    check("the panel lists them as waiting for the frame", (await p.getByText(/Refresh: waiting for the frame/).count()) === 1);
+    check("phone: no horizontal overflow with Manage open", (await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) === 0);
+    await p.locator("section", { has: p.locator("#device-h") }).screenshot({ path: SHOTS + "frame-card-manage.png" });
+    await p.getByText("Frame Wi-Fi").click();
     await p.getByRole("button", { name: "Remove" }).first().click();
     await waitGone(async () => !(await admin.from("wifi_requests").select("id").eq("device_id", deviceId)).data?.length);
     check("a waiting network can be removed", !(await admin.from("wifi_requests").select("id").eq("device_id", deviceId)).data?.length);

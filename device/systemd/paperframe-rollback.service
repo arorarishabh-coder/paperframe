@@ -1,0 +1,6 @@
+[Unit]
+Description=Paperframe: undo an update that stops the Wi-Fi keeper starting, or start it again
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/paperframe-rollback

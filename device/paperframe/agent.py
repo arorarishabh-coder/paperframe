@@ -20,7 +20,7 @@ from .cache import ImageCache, InvalidImage
 from .config import AgentConfig
 from .display import Display
 from .navigator import Navigator, parse_nav_config, parse_pages
-from .netstatus import RESULTS_DIR, read_results, read_status, write_request
+from .netstatus import CMD_RESULTS_DIR, RESULTS_DIR, ROOT_COMMANDS, read_command_results, read_results, read_status, write_command, write_request
 from .overlay import apply_overlays, clock_region, has_clock
 from .quiet import in_quiet_hours
 from .refresh import RefreshPolicy
@@ -109,6 +109,8 @@ class Agent:
         self.net_status = net_status or read_status
         self.requests_dir = cfg.state_dir / "wifi-requests"
         self.results_dir = RESULTS_DIR
+        self.commands_dir = cfg.state_dir / "commands"
+        self.cmd_results_dir = CMD_RESULTS_DIR
         # Time: the Pi has no battery clock, so after a boot without internet its clock is wrong.
         # It's trusted once NTP has synced this boot; until then, time = the server's Date anchored
         # to the monotonic clock (so nothing that changes the wall clock can make it wrong twice).
@@ -235,6 +237,7 @@ class Agent:
 
         failures = self._download(manifest)
         config = manifest.get("config") or {}
+        self._run_commands(config.pop("commands", None) or [])
         handled = set(self.state.extra.get("wifi_reported", [])) | {r["id"] for r in read_results(self.results_dir)}
         for req in config.pop("wifi_add", None) or []:  # popped: the manifest is saved to the SD card
             if isinstance(req, dict) and req.get("id") not in handled:
@@ -303,6 +306,8 @@ class Agent:
             "net": {k: self.net.get(k) for k in ("state", "ssid", "signal", "known", "power") if k in self.net} or None,
             "time_ok": self.time_ok(),
             "wifi_results": self._new_results(),
+            "command_results": self._new_command_results(),
+            "health": self._health(),
         }
         try:
             self.api.ack(payload)
@@ -316,10 +321,58 @@ class Agent:
         done = self.state.extra.setdefault("wifi_reported", [])
         for r in payload["wifi_results"]:
             done.append(r["id"])
-        if payload["wifi_results"]:
+        cdone = self.state.extra.setdefault("cmd_reported", [])
+        for r in payload["command_results"]:
+            cdone.append(r["id"])
+        if payload["wifi_results"] or payload["command_results"]:
             del done[:-50]
+            del cdone[:-50]
+            self.state.extra["cmd_local"] = [r for r in self.state.extra.get("cmd_local", []) if r["id"] not in cdone]
             self._save()
         return True
+
+    def _new_command_results(self) -> list[dict[str, Any]]:
+        done = set(self.state.extra.get("cmd_reported", []))
+        mine = [r for r in self.state.extra.get("cmd_local", []) if r["id"] not in done]
+        return mine + [r for r in read_command_results(self.cmd_results_dir) if r["id"] not in done]
+
+    def _health(self) -> dict[str, Any]:
+        up = None
+        try:
+            up = float(Path("/proc/uptime").read_text().split()[0])
+        except (OSError, ValueError, IndexError):
+            pass
+        actions = self.net.get("actions")
+        return {"uptime_s": up, "netd": None if actions is None else ("on" if actions else "observe"), "update": self.net.get("update")}
+
+    # ------------------------------------------------------------------ remote commands
+    def _run_commands(self, commands: list[Any]) -> None:
+        """Commands from the app, once each (by id). Root ones go to netd; the rest run here."""
+        seen = self.state.extra.setdefault("cmd_seen", [])
+        for c in commands:
+            if not isinstance(c, dict) or not isinstance(c.get("id"), str) or c["id"] in seen:
+                continue
+            cid, kind = c["id"], c.get("kind")
+            seen.append(cid)
+            del seen[:-50]
+            log.info("remote command: %s", kind)
+            if kind in ROOT_COMMANDS:
+                write_command(self.commands_dir, c)  # netd answers in its results dir
+                continue
+            ok, result = True, None
+            if kind == "refresh":
+                self.next_sync_at = 0
+                self.on_glass = None  # forces a clean full redraw
+                result = "redrawn"
+            elif kind == "send_logs":
+                result = "log sent"
+            elif kind == "restart":
+                result = "restarting"
+                self.running = False  # systemd starts the agent again (Restart=always)
+            else:
+                ok, result = False, "this frame's software doesn't know that command; update it first"
+            self.state.extra.setdefault("cmd_local", []).append({"id": cid, "ok": ok, "result": result})
+        self._save()
 
     def _new_results(self) -> list[dict[str, Any]]:
         done = set(self.state.extra.get("wifi_reported", []))
@@ -328,7 +381,7 @@ class Agent:
     def _report_if_needed(self) -> None:
         """Tell the server about Wi-Fi results or a changed connection without waiting for a page change."""
         net = {k: self.net.get(k) for k in ("state", "ssid", "known", "power")}
-        results = bool(self._new_results())
+        results = bool(self._new_results()) or bool(self._new_command_results())
         if (results or net != self.reported_net) and self.state.page_type and self.on_glass and self.on_glass[0][0] == "page":
             self.reported_net = net
             key = self.on_glass[0]

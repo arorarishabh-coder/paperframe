@@ -1,4 +1,4 @@
-export type PageType = "morning" | "agenda" | "day" | "home" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders";
+export type PageType = "morning" | "agenda" | "day" | "home" | "world" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders";
 
 export type WeatherIcon = "clear" | "clear-night" | "partly" | "cloudy" | "fog" | "drizzle" | "rain" | "snow" | "storm";
 
@@ -73,6 +73,12 @@ export type DayData = {
   today: { time: string; title: string; location: string | null }[];
   next: { label: string; events: { time: string; title: string; location: string | null }[] } | null; // e.g. "Tomorrow"
   mail: { tasks: { task: string; from: string; due: string | null }[]; note: string } | null; // note: "From 14 emails · 8:30 AM"
+};
+
+/** World Clock: each place's time now (the frame redraws it every minute), date and offset from home. */
+export type WorldData = {
+  clock: Clock;
+  places: { label: string; tz: string; time: string; ampm: string; date: string; offset: string }[]; // offset e.g. "+5 h 30 m", "Same time", "−1 h"
 };
 
 export type AgendaData = {

@@ -117,3 +117,6 @@
 .wifiList li { display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; }
 .wifiForm { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .wifiForm input { flex: 1 1 180px; min-width: 0; }
+.manageGrid { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; align-items: center; }
+.manageButton { font: inherit; font-size: 15px; min-height: 44px; padding: 0 14px; background: none; color: var(--ink); border: 1px solid var(--ink); border-radius: 22px; cursor: pointer; }
+.manageButton:disabled { opacity: 0.45; cursor: not-allowed; }

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -49,6 +50,12 @@ def _clock(img: Image.Image, ov: dict[str, Any], now: datetime, ok: bool = True)
     baseline = float(ov["baseline"])
     ampm_baseline = float(ov.get("ampm_baseline", baseline))
 
+    # World clock: a clock may name its own zone ("tz"); otherwise it's the frame's local time.
+    if ov.get("tz"):
+        try:
+            now = now.astimezone(ZoneInfo(str(ov["tz"])))
+        except (ZoneInfoNotFoundError, ValueError):
+            ok = False  # an unknown zone shows dashes, never a wrong time
     # Without a confirmed time (offline since boot, no NTP), never show a wrong one.
     time_s, ampm = clock_strings(now) if ok else ("--:--", "")
     f_time = font(size, weight)

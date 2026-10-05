@@ -69,6 +69,8 @@ RESULTS_DIR = Path("/run/paperframe/wifi-results")
 NETD_CONFIG = Path("/etc/paperframe/netd.toml")
 STATE_DIR = Path("/var/lib/paperframe-net")
 REQUESTS_DIR = Path("/var/lib/paperframe/wifi-requests")
+COMMANDS_DIR = Path("/var/lib/paperframe/commands")
+CMD_RESULTS_DIR = Path("/var/lib/paperframe-net/command-results")
 AGENT_CONFIG = Path("/etc/paperframe/agent.toml")
 
 
@@ -233,6 +235,10 @@ class NetD:
     results_dir: Path = RESULTS_DIR
     state_dir: Path = STATE_DIR
     requests_dir: Path = REQUESTS_DIR
+    commands_dir: Path = COMMANDS_DIR
+    cmd_results_dir: Path = CMD_RESULTS_DIR
+    updater: Any = None  # updater.Updater on the device; None in most tests
+    exit_requested: bool = False
     hw_suffix: str = "0000"
     state: str = "starting"
     offline_since: float | None = None
@@ -288,6 +294,9 @@ class NetD:
     def tick(self) -> None:
         now = self.mono()
         self.apply_requests()
+        self.apply_commands()
+        if self.exit_requested:
+            return
         if self.state == "setup":
             self._setup_tick(now)
         else:
@@ -410,59 +419,123 @@ class NetD:
             self.last_submit = self.mono()
         return None
 
-    # ---------------------------------------------------------------- networks from the app
-    def apply_requests(self) -> None:
-        """Read the agent's queued networks without trusting its folder: no symlinks are followed,
-        only regular files are opened, and everything is done relative to one opened directory."""
+    # ---------------------------------------------------------------- files from the agent
+    def _take_files(self, folder: Path) -> list[tuple[str, dict[str, Any] | None]]:
+        """Read and delete the agent's queued files without trusting its folder: no symlinks are
+        followed, only regular `<uuid>.json` files are opened, all relative to one opened directory."""
+        out: list[tuple[str, dict[str, Any] | None]] = []
         try:
-            st = os.lstat(self.requests_dir)
+            st = os.lstat(folder)
         except OSError:
-            return
+            return out
         if not stat.S_ISDIR(st.st_mode):
-            log.warning("wifi-requests isn't a plain directory; ignoring it")
-            return
+            log.warning("%s isn't a plain directory; ignoring it", folder.name)
+            return out
         if os.name == "nt":  # dev machines only (Windows can't open a directory): same checks by path
-            return self._apply_requests_by_path()
+            for p in sorted(folder.iterdir()):
+                if not re.fullmatch(r"[0-9a-f-]{36}\.json", p.name) or p.is_symlink() or not p.is_file():
+                    continue
+                try:
+                    data = json.loads(p.read_text(encoding="utf-8")[:4096])
+                except (OSError, ValueError):
+                    data = None
+                p.unlink(missing_ok=True)
+                out.append((p.name[:-5], data if isinstance(data, dict) else None))
+            return out
         try:
-            dfd = os.open(self.requests_dir, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
+            dfd = os.open(folder, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
         except OSError:
-            return
+            return out
         try:
             for name in sorted(os.listdir(dfd)):
                 if not re.fullmatch(r"[0-9a-f-]{36}\.json", name):
                     continue
-                req = self._read_request(dfd, name)
+                data = self._read_request(dfd, name)
                 try:
-                    os.unlink(name, dir_fd=dfd)  # it holds a password: gone before anything else happens
+                    os.unlink(name, dir_fd=dfd)  # may hold a password: gone before anything else happens
                 except OSError:
                     pass
-                if req is None:
-                    continue
-                rid, ssid, psk = str(req.get("id", "")), req.get("ssid"), req.get("psk", "")
-                if rid != name[:-5]:
-                    continue
-                ok, err = self.nm.add_profile(ssid, psk) if valid_ssid(ssid) and valid_psk(psk) else (False, "That network's name or password isn't valid.")
-                self._write_result(rid, ok, err)
-                log.info("saved a network from the app (%s)", "ok" if ok else "failed")
+                out.append((name[:-5], data))
         finally:
             os.close(dfd)
-        self._prune_results()
+        return out
 
-    def _apply_requests_by_path(self) -> None:
-        for p in sorted(self.requests_dir.iterdir()):
-            if not re.fullmatch(r"[0-9a-f-]{36}\.json", p.name) or p.is_symlink() or not p.is_file():
-                continue
-            try:
-                req = json.loads(p.read_text(encoding="utf-8")[:4096])
-            except (OSError, ValueError):
-                req = None
-            p.unlink(missing_ok=True)
-            if not isinstance(req, dict) or str(req.get("id", "")) != p.name[:-5]:
+    # ---------------------------------------------------------------- networks from the app
+    def apply_requests(self) -> None:
+        for rid, req in self._take_files(self.requests_dir):
+            if req is None or str(req.get("id", "")) != rid:
                 continue
             ssid, psk = req.get("ssid"), req.get("psk", "")
             ok, err = self.nm.add_profile(ssid, psk) if valid_ssid(ssid) and valid_psk(psk) else (False, "That network's name or password isn't valid.")
-            self._write_result(p.name[:-5], ok, err)
+            self._write_result(rid, ok, err)
+            log.info("saved a network from the app (%s)", "ok" if ok else "failed")
         self._prune_results()
+
+    # ---------------------------------------------------------------- remote commands (owner's request)
+    def apply_commands(self) -> None:
+        """reboot / wifi_setup / update from the app. The owner asked for each one, so they run
+        even in observe mode (observe mode only stops netd acting on its own)."""
+        for cid, cmd in self._take_files(self.commands_dir):
+            kind = (cmd or {}).get("kind") if cmd and str(cmd.get("id", "")) == cid else None
+            if kind == "reboot":
+                last = self._stamp("last_cmd_reboot")
+                if time.time() - last < 600:
+                    self._command_result(cid, False, "rebooted less than 10 minutes ago; try again shortly")
+                    continue
+                self._stamp("last_cmd_reboot", time.time())
+                self._command_result(cid, True, "rebooted")
+                log.warning("rebooting: asked from the app")
+                self.reboot()
+            elif kind == "wifi_setup":
+                if self.state != "setup":
+                    self.start_setup(self.mono())
+                ok = self.state == "setup"
+                self._command_result(cid, ok, "setup network is on" if ok else "couldn't start the setup network")
+            elif kind == "update":
+                if self.updater is None:
+                    self._command_result(cid, False, "updates aren't available on this frame")
+                    continue
+                try:
+                    ok, msg, restarting = self.updater.install(cid)
+                except Exception as e:  # never leave the frame half-updated without saying so
+                    ok, msg, restarting = False, f"update failed: {str(e)[:150]}", False
+                if restarting:
+                    self.exit_requested = True  # systemd restarts netd on the new code; it confirms or rolls back
+                else:
+                    self._command_result(cid, ok, msg)
+                    self._remember_update(msg)
+            else:
+                self._command_result(cid, False, "unknown command")
+
+    def _command_result(self, cid: str, ok: bool, msg: str) -> None:
+        self.cmd_results_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(self.cmd_results_dir, 0o755)
+        tmp = self.cmd_results_dir / f".{cid}.tmp"
+        tmp.write_text(json.dumps({"id": cid, "ok": ok, "result": msg}), encoding="utf-8")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, self.cmd_results_dir / f"{cid}.json")
+        cutoff = time.time() - 7 * 86400
+        for f in self.cmd_results_dir.glob("*.json"):
+            try:
+                if f.stat().st_mtime < cutoff:
+                    f.unlink()
+            except OSError:
+                pass
+
+    def _remember_update(self, msg: str) -> None:
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        (self.state_dir / "last-update.txt").write_text(msg[:200], encoding="utf-8")
+
+    def _stamp(self, name: str, value: float | None = None) -> float:
+        f = self.state_dir / name
+        if value is not None:
+            self.state_dir.mkdir(parents=True, exist_ok=True)
+            f.write_text(str(value))
+            return value
+        try:
+            return float(f.read_text())
+        except (OSError, ValueError):
+            return 0.0
 
     @staticmethod
     def _read_request(dfd: int, name: str) -> dict[str, Any] | None:
@@ -506,7 +579,7 @@ class NetD:
     def write_status(self) -> None:
         known = list(self.nm.known().keys()) if self.state != "setup" else self.known_ssids
         self.known_ssids = known
-        body: dict[str, Any] = {"state": self.state, "ssid": self.ssid, "signal": self.signal, "known": known[:20], "error": self.error, "power": self.power(), "actions": self.actions, "would": self.would, "updated": int(time.time())}
+        body: dict[str, Any] = {"state": self.state, "ssid": self.ssid, "signal": self.signal, "known": known[:20], "error": self.error, "power": self.power(), "actions": self.actions, "would": self.would, "update": self._last_update(), "updated": int(time.time())}
         if self.state == "setup":
             body.update(setup_ssid=self.setup_ssid, setup_password=self.setup_password)
         self.status_path.parent.mkdir(parents=True, exist_ok=True)
@@ -514,6 +587,12 @@ class NetD:
         tmp.write_text(json.dumps(body), encoding="utf-8")
         os.chmod(tmp, 0o644)
         os.replace(tmp, self.status_path)
+
+    def _last_update(self) -> str | None:
+        try:
+            return (self.state_dir / "last-update.txt").read_text(encoding="utf-8")[:200] or None
+        except OSError:
+            return None
 
     def _maybe_reboot(self, why: str) -> None:
         stamp = self.state_dir / "last_reboot"
@@ -628,19 +707,35 @@ def main() -> int:
         actions = bool(tomllib.loads(NETD_CONFIG.read_text(encoding="utf-8")).get("actions", False))
     except (OSError, ValueError):
         actions = False
-    netd = NetD(nm=nm, reach=lambda: reach_server(url), actions=actions, set_clock=set_clock, power=power_warning, reboot=lambda: subprocess.run(["systemctl", "reboot"], check=False), hw_suffix=(serial[-4:] or "0000"))
+    from .updater import Updater
+
+    updater = Updater(server_url=url) if url else None
+    netd = NetD(nm=nm, reach=lambda: reach_server(url), actions=actions, set_clock=set_clock, power=power_warning, updater=updater, reboot=lambda: subprocess.run(["systemctl", "reboot"], check=False), hw_suffix=(serial[-4:] or "0000"))
     if actions:
         nm.powersave_off(list(nm.known().values()))
     log.info("actions %s", "ON" if actions else "OFF (observe only: set actions = true in /etc/paperframe/netd.toml)")
     portal = ThreadingHTTPServer(("0.0.0.0", 80), make_portal(netd))  # only reachable on the setup network
     threading.Thread(target=portal.serve_forever, daemon=True).start()
     log.info("paperframe-netd running (server %s)", url or "unknown")
-    while True:
+
+    def check_update() -> None:
+        done = updater.finish_pending() if updater else None
+        if done:
+            cid, ok, msg = done
+            netd._command_result(cid, ok, msg)
+            netd._remember_update(msg)
+            if not ok:
+                netd.exit_requested = True  # restart netd on the restored (old) code
+
+    threading.Thread(target=check_update, daemon=True).start()
+    while not netd.exit_requested:
         try:
             netd.tick()
         except Exception as e:  # never die: the frame depends on this loop
             log.exception("netd tick failed: %s", e)
         time.sleep(TICK_SEC if netd.state != "setup" else 3)
+    log.info("restarting netd (software update)")
+    return 0
 
 
 if __name__ == "__main__":
