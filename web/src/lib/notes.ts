@@ -92,3 +92,25 @@ export async function pruneNotes(owner: string) {
   await db.from("notes").delete().in("id", old.map((o) => o.id));
   await deleteDoodles(old.map((o) => o.doodle_path));
 }
+
+/**
+ * The frame just showed its Notes page: the notes drawn on it (the newest four active ones at
+ * render time) are now "seen on the frame". Called from the device ack; no button needed.
+ */
+export async function markNotesSeen(owner: string) {
+  const db = createAdminClient();
+  const { data: page } = await db.from("rendered_pages").select("rendered_at").eq("user_id", owner).eq("page", "notes").maybeSingle();
+  if (!page?.rendered_at) return;
+  const now = new Date().toISOString();
+  const { data: shown } = await db
+    .from("notes")
+    .select("id, seen_at")
+    .eq("user_id", owner)
+    .is("removed_at", null)
+    .or(`expires_at.is.null,expires_at.gt.${now}`)
+    .lte("created_at", page.rendered_at)
+    .order("created_at", { ascending: false })
+    .limit(4);
+  const unseen = (shown ?? []).filter((n) => !n.seen_at).map((n) => n.id);
+  if (unseen.length) await db.from("notes").update({ seen_at: now }).in("id", unseen);
+}

@@ -116,6 +116,36 @@ try {
   const { data: n2 } = await admin.from("notes").select("body, author, via_link").eq("user_id", owner.id).eq("via_link", true);
   check("family note lands on the owner's frame", n2?.length === 1 && n2[0].author === "Grandma" && n2[0].body === "See you Sunday at 6!", JSON.stringify(n2));
   check("family page: no horizontal overflow on a phone", (await fp.evaluate(() => document.documentElement.scrollWidth - innerWidth)) === 0);
+
+  // ---------- two-way notes: seen on the frame (no button), and a reply from the app
+  await fp.reload({ waitUntil: "networkidle" });
+  await fp.getByRole("heading", { name: "Your recent notes" }).waitFor();
+  check("the sender's phone lists the note as not on the frame yet", (await fp.getByText(/not on the frame yet/).count()) >= 1);
+  const { data: famNote } = await admin.from("notes").select("id, created_at").eq("user_id", owner.id).eq("body", "See you Sunday at 6!").single();
+  await waitFor(async () => {
+    const r = (await admin.from("rendered_pages").select("rendered_at").eq("user_id", owner.id).eq("page", "notes").maybeSingle()).data;
+    return r && new Date(r.rendered_at) >= new Date(famNote.created_at);
+  });
+  await fetch(BASE + "/api/device/ack", { method: "POST", headers: { Authorization: `Bearer ${reg.device_token}`, "Content-Type": "application/json" }, body: JSON.stringify({ page: "notes", item_id: "notes", etag: "x" }) });
+  const seen = (await admin.from("notes").select("seen_at").eq("id", famNote.id).single()).data;
+  check("showing the Notes page marks the note seen (no button)", !!seen?.seen_at);
+  await p.reload({ waitUntil: "networkidle" });
+  const item = p.locator("li", { hasText: "See you Sunday at 6!" });
+  check("the owner sees 'Seen on the frame'", (await item.getByText(/Seen on the frame ·/).count()) === 1);
+  await item.getByRole("button", { name: "Reply" }).click();
+  await item.getByLabel("Reply to Grandma").fill("Can't wait! 🍰 Bring the pie");
+  await item.getByRole("button", { name: "Send reply" }).click();
+  await item.getByText(/Can't wait! Bring the pie/).waitFor();
+  check("the owner's reply is saved (emoji stripped)", (await admin.from("note_replies").select("body").eq("note_id", famNote.id)).data?.[0]?.body === "Can't wait! Bring the pie");
+  await fp.reload({ waitUntil: "networkidle" });
+  await fp.getByText(/Can't wait! Bring the pie/).waitFor({ timeout: 15000 });
+  check("the family member sees 'seen' and the reply on their link page", (await fp.getByText(/seen on the frame/).count()) >= 1 && (await fp.getByText(/replied ·/).count()) === 1);
+  const other = await fam.newPage();
+  await other.goto(link.replace(/^https?:\/\/[^/]+/, BASE), { waitUntil: "networkidle" });
+  await other.evaluate(() => localStorage.setItem("paperframe-sent-notes", JSON.stringify(["00000000-0000-4000-8000-000000000000"])));
+  await other.reload({ waitUntil: "networkidle" });
+  check("a phone only sees the notes it sent (not every note on the frame)", (await other.getByText(/Your recent notes/).count()) === 0);
+  await fp.screenshot({ path: SHOTS + "notes-family-twoway.png", fullPage: true });
   await fp.getByRole("button", { name: "Draw", exact: true }).click();
   await scribble(fp);
   const posted = fp.waitForResponse((r) => r.request().method() === "POST");

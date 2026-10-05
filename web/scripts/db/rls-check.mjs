@@ -137,6 +137,15 @@ await check("B cannot read A's reminders", B, "select * from reminder_lists", "r
 await check("user cannot read shortcut key hashes", A, "select * from apple_links", "error:42501");
 await check("anon cannot read sleep", "anon", "select * from sleep_nights", denied);
 await check("settings accept the commute page", A, "update settings set page_order = array['home','weather','photos','portfolio','news','notes','commute'] where user_id=$1", "ok:1", [A]);
+console.log("-- note replies (0029)");
+const { rows: [an] } = await c.query("select id from notes where user_id = $1 limit 1", [A]);
+await check("A replies to own note", A, "insert into note_replies (note_id, user_id, body) values ($1, $2, 'Thanks!')", "ok:1", [an.id, A]);
+await check("B can't reply to A's note", B, "insert into note_replies (note_id, user_id, body) values ($1, $2, 'x')", (g) => g.startsWith("error:42501"), [an.id, B]);
+await c.query("insert into note_replies (note_id, user_id, body) values ($1, $2, 'seen')", [an.id, A]);
+await check("B can't read A's replies", B, "select * from note_replies", "rows:0");
+await check("anon can't read replies", "anon", "select * from note_replies", denied);
+await check("uninvited can't reply", C, "insert into note_replies (note_id, user_id, body) values ($1, $2, 'x')", (g) => g.startsWith("error:42501"), [an.id, C]);
+await check("replies are capped at 140", A, "insert into note_replies (note_id, user_id, body) values ($1, $2, repeat('x',141))", "error:23514", [an.id, A]);
 console.log("-- calendars + connected accounts (0020, 0023, 0024)");
 const { rows: [feed] } = await c.query("insert into calendar_feeds (user_id, label, kind, remote_id) values ($1, 'Family', 'google', 'family@group.calendar.google.com') returning id", [A]);
 await c.query("insert into calendar_events (feed_id, user_id, title, start_at) values ($1, $2, 'Dentist', now())", [feed.id, A]);

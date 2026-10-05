@@ -25,6 +25,20 @@ export async function addNote(input: { body: unknown; author: unknown; lifetime:
   });
 }
 
+/** Reply to a note (two-way notes): the writer sees it on their family-link page. */
+export async function replyToNote(noteId: unknown, body: unknown) {
+  return attempt(async () => {
+    if (typeof noteId !== "string") throw new UserError("Unknown note.");
+    const text = cleanNoteText(body, NOTE_MAX);
+    if (!text) throw new UserError("Write a reply first (emoji can't be shown).");
+    const { supabase, user } = await requireUser();
+    const author = ((user.user_metadata?.full_name as string | undefined)?.split(" ")[0] ?? "").slice(0, 30) || null;
+    const { error } = await supabase.from("note_replies").insert({ note_id: noteId, user_id: user.id, body: text, author }); // RLS: own notes only
+    if (error) throw new UserError("Couldn't send that reply.");
+    revalidatePath("/app/notes");
+  });
+}
+
 /** Takes a note off the frame. It stays in History (saved notes forever, others for 90 days). */
 export async function removeNote(id: unknown) {
   return attempt(async () => {

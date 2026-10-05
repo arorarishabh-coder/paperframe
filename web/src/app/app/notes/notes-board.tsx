@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { AUTHOR_MAX, NOTE_LIFETIMES, NOTE_MAX } from "@/lib/notes-text";
-import { addNote, deleteNote, makeFamilyLink, removeNote, saveNote, showAgain, turnOffFamilyLink } from "./actions";
+import { addNote, deleteNote, makeFamilyLink, removeNote, replyToNote, saveNote, showAgain, turnOffFamilyLink } from "./actions";
 import { DoodlePad, ModeSwitch, type DoodlePadHandle } from "../doodle-pad";
 import ui from "../ui.module.css";
 
@@ -16,6 +16,8 @@ export type NoteRow = {
   saved: boolean;
   doodle: string | null; // signed preview URL
   hasDoodle: boolean;
+  seen: string | null; // when the frame first showed it
+  replies: { body: string; author: string | null; when: string }[];
 };
 
 export function NotesBoard({ notes, history, defaultAuthor, hasLink }: { notes: NoteRow[]; history: NoteRow[]; defaultAuthor: string; hasLink: boolean }) {
@@ -142,6 +144,54 @@ export function NotesBoard({ notes, history, defaultAuthor, hasLink }: { notes: 
   );
 }
 
+/** Seen receipt + replies + a reply box: two-way notes without a button on the frame. */
+function Conversation({ note }: { note: NoteRow }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <div style={{ display: "grid", gap: 4 }}>
+      <span className={ui.fine}>{note.seen ? `Seen on the frame · ${note.seen}` : "Not on the frame yet"}</span>
+      {note.replies.map((r, i) => (
+        <span key={i} style={{ borderLeft: "2px solid var(--rule)", paddingLeft: 8 }}>
+          <span className={ui.fine}>{`${r.author ?? "Reply"} · ${r.when}: `}</span>
+          {r.body}
+        </span>
+      ))}
+      {open ? (
+        <form
+          className={ui.row}
+          onSubmit={(e) => {
+            e.preventDefault();
+            start(async () => {
+              const r = await replyToNote(note.id, text);
+              if (r.error) return setError(r.error);
+              setText("");
+              setOpen(false);
+              setError(null);
+            });
+          }}
+        >
+          <input className={ui.input} style={{ flex: "1 1 220px" }} value={text} maxLength={140} onChange={(e) => setText(e.target.value)} placeholder="Thanks! See you Sunday" aria-label={`Reply to ${note.author ?? "this note"}`} autoFocus />
+          <button type="submit" className={ui.btnSmall} disabled={pending || !text.trim()}>
+            {pending ? "Sending…" : "Send reply"}
+          </button>
+        </form>
+      ) : (
+        <button type="button" className={ui.link} style={{ justifySelf: "start" }} onClick={() => setOpen(true)}>
+          {note.viaLink ? "Reply" : "Add a reply"}
+        </button>
+      )}
+      {error ? (
+        <span className={ui.error} role="alert">
+          {error}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function NoteBody({ note }: { note: NoteRow }) {
   return (
     <>
@@ -171,6 +221,7 @@ function NoteItem({ note, shown }: { note: NoteRow; shown: boolean }) {
             .filter(Boolean)
             .join(" · ")}
         </span>
+        <Conversation note={note} />
         {error ? (
           <span className={ui.error} role="alert">
             {error}
@@ -209,6 +260,7 @@ function PastItem({ note }: { note: NoteRow }) {
       <div style={{ display: "grid", gap: 4, minWidth: 0, flex: 1 }}>
         <NoteBody note={note} />
         <span className={ui.fine}>{[note.author, note.when, note.saved ? "saved" : null].filter(Boolean).join(" · ")}</span>
+        <Conversation note={note} />
         {error ? (
           <span className={ui.error} role="alert">
             {error}

@@ -11,7 +11,7 @@ export default async function NotesPage() {
   const { supabase, user } = await requirePageUser();
   const settings = await ensureSettings(user.id);
   const now = new Date().toISOString();
-  const cols = "id, body, author, via_link, created_at, expires_at, removed_at, saved, doodle_path";
+  const cols = "id, body, author, via_link, created_at, expires_at, removed_at, saved, doodle_path, seen_at";
   const [{ data: active }, { data: past }] = await Promise.all([
     supabase.from("notes").select(cols).is("removed_at", null).or(`expires_at.is.null,expires_at.gt.${now}`).order("created_at", { ascending: false }).limit(30),
     supabase.from("notes").select(cols).or(`removed_at.not.is.null,expires_at.lte.${now}`).order("saved", { ascending: false }).order("created_at", { ascending: false }).limit(40),
@@ -20,6 +20,11 @@ export default async function NotesPage() {
   const paths = [...(active ?? []), ...(past ?? [])].map((n) => n.doodle_path).filter((p): p is string => !!p);
   const { data: signed } = paths.length ? await supabase.storage.from("photos").createSignedUrls(paths, 3600) : { data: [] };
   const urlOf = new Map((signed ?? []).filter((s) => s.signedUrl).map((s) => [s.path, s.signedUrl]));
+  // Replies (two-way notes): the household's answers, shown under each note.
+  const ids = [...(active ?? []), ...(past ?? [])].map((n) => n.id);
+  const { data: replyRows } = ids.length ? await supabase.from("note_replies").select("note_id, body, author, created_at").in("note_id", ids).order("created_at") : { data: [] };
+  const repliesOf = new Map<string, NoteRow["replies"]>();
+  for (const r of replyRows ?? []) repliesOf.set(r.note_id, [...(repliesOf.get(r.note_id) ?? []), { body: r.body, author: r.author, when: noteWhen(r.created_at, settings.timezone) }]);
   const row = (n: NonNullable<typeof active>[number]): NoteRow => ({
     id: n.id,
     body: n.body,
@@ -30,6 +35,8 @@ export default async function NotesPage() {
     saved: n.saved,
     doodle: n.doodle_path ? (urlOf.get(n.doodle_path) ?? null) : null,
     hasDoodle: !!n.doodle_path,
+    seen: n.seen_at ? noteWhen(n.seen_at, settings.timezone) : null,
+    replies: repliesOf.get(n.id) ?? [],
   });
   const { data: link } = await createAdminClient().from("note_links").select("created_at").eq("user_id", user.id).maybeSingle();
   const firstName = (user.user_metadata?.full_name as string | undefined)?.split(" ")[0] ?? "";
