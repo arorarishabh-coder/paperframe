@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element -- the frame preview is the exact panel PNG */
+import Link from "next/link";
 import { safeNext } from "@/lib/safe-next";
 import { GoogleButton } from "./google-button";
 import styles from "./login.module.css";
@@ -28,7 +29,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </p>
         ) : null}
         <GoogleButton next={safeNext(next)} />
-        <p className={styles.fine}>Private: invited accounts only. Your data stays yours.</p>
+        <p className={styles.fine}>
+          Private: invited accounts only. Your data stays yours. <Link href="/privacy">Privacy policy</Link>
+        </p>
       </section>
     </main>
   );
