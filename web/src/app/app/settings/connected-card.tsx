@@ -95,7 +95,7 @@ function Account({ a, mailStatus }: { a: AccountStatus; mailStatus: string | nul
           <a className={ui.btn} href={`/api/connect/${a.provider}/start`} style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}>
             {`Connect ${label}`}
           </a>
-          {a.provider === "google" ? <span className={ui.fine}>Google may show &quot;Google hasn&apos;t verified this app&quot;: choose Continue.</span> : null}
+          {a.provider === "google" ? <span className={ui.fine}>If Google says &quot;Google hasn&apos;t verified this app&quot;, tap Advanced, then Go to Paperframe. On the next screen, tick the calendar box.</span> : null}
         </div>
       ) : (
         <>
