@@ -50,7 +50,7 @@ try {
   // ---------- 1. the real agent boots and registers
   agent = spawn("python", ["-m", "paperframe"], {
     cwd: path.join(process.cwd(), "..", "device"),
-    env: { ...process.env, PAPERFRAME_CONFIG: path.join(tmp, "none.toml"), PAPERFRAME_SERVER: BASE, PAPERFRAME_DISPLAY: "mock", PAPERFRAME_STATE_DIR: path.join(tmp, "state"), PAPERFRAME_MOCK_OUT: path.join(tmp, "frames") },
+    env: { ...process.env, PAPERFRAME_CONFIG: path.join(tmp, "none.toml"), PAPERFRAME_SERVER: BASE, PAPERFRAME_DISPLAY: "mock", PAPERFRAME_STATE_DIR: path.join(tmp, "state"), PAPERFRAME_MOCK_OUT: path.join(tmp, "frames"), PAPERFRAME_NET_RUN: path.join(tmp, "run") },
   });
   let log = "";
   agent.stdout.on("data", (d) => (log += d));
@@ -121,7 +121,8 @@ try {
     check("the agent queued it for the Wi-Fi service (owner-only file)", queued);
     // Stand in for paperframe-netd (root): save the network, delete the password file, leave a result.
     fs.rmSync(path.join(reqDir, `${req.id}.json`), { force: true });
-    fs.writeFileSync(path.join(reqDir, `${req.id}.result.json`), JSON.stringify({ id: req.id, ok: true, error: null }));
+    fs.mkdirSync(path.join(tmp, "run", "wifi-results"), { recursive: true });
+    fs.writeFileSync(path.join(tmp, "run", "wifi-results", `${req.id}.json`), JSON.stringify({ id: req.id, ok: true, error: null }));
     let row = null;
     for (let i = 0; i < 80 && row?.status !== "saved"; i++) {
       await sleep(1000);

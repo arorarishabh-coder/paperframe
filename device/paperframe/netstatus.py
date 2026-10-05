@@ -17,8 +17,9 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
-STATUS = Path("/run/paperframe/net.json")
-RESULTS_DIR = Path("/run/paperframe/wifi-results")  # root-owned; the agent only reads
+RUN_DIR = Path(os.environ.get("PAPERFRAME_NET_RUN", "/run/paperframe"))  # netd's (root) runtime dir; tests point it elsewhere
+STATUS = RUN_DIR / "net.json"
+RESULTS_DIR = RUN_DIR / "wifi-results"  # root-owned; the agent only reads
 REQUEST_ID = re.compile(r"^[0-9a-f-]{36}$")
 
 
