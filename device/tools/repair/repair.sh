@@ -34,6 +34,25 @@ echo "== paperframe agent, last boot (tail)"; journalctl -b -1 -u paperframe --n
 echo "== errors, last boot"; journalctl -b -1 -p err --no-pager 2>/dev/null | grep -viE 'psk|password' | tail -40
 echo "== disk"; df -h / /boot/firmware 2>/dev/null
 
+# Previous boots (journald keeps them since 2026-10-04): what happened before this repair boot.
+echo; echo "######## PREVIOUS BOOTS ########"
+echo "== boots"; journalctl --list-boots --no-pager 2>/dev/null | tail -6
+echo "== Wi-Fi power-save setting files"; cat /etc/NetworkManager/conf.d/*.conf 2>/dev/null
+for b in -1 -2 -3; do
+  journalctl -b $b -n 1 --no-pager >/dev/null 2>&1 || continue
+  echo; echo "======== boot $b: $(journalctl -b $b --no-pager -o short-iso 2>/dev/null | head -1 | cut -c1-25) → $(journalctl -b $b --no-pager -o short-iso 2>/dev/null | tail -1 | cut -c1-25)"
+  echo "-- how it ended (last 25 lines of everything)"; journalctl -b $b --no-pager -o short-iso 2>/dev/null | grep -viE 'psk=|password' | tail -25
+  echo "-- Wi-Fi (NetworkManager)"; journalctl -b $b -u NetworkManager --no-pager -o short-iso 2>/dev/null | grep -iE 'wlan0|wifi|sae|auth|assoc|fail|reason|activation|state change|secrets|dhcp' | grep -viE 'psk=|password' | tail -40
+  echo "-- wpa_supplicant"; journalctl -b $b -u wpa_supplicant --no-pager -o short-iso 2>/dev/null | grep -viE 'psk=|password' | tail -25
+  echo "-- Wi-Fi keeper (netd)"; journalctl -b $b -u paperframe-netd --no-pager -o short-iso 2>/dev/null | tail -25
+  echo "-- frame agent"; journalctl -b $b -u paperframe --no-pager -o short-iso 2>/dev/null | grep -viE 'showing .* \(tick' | tail -15
+  echo "-- kernel: Wi-Fi chip, power, memory, crashes"; journalctl -b $b -k --no-pager -o short-iso 2>/dev/null | grep -iE 'brcm|wlan|voltage|throttl|oom|out of memory|panic|watchdog|mmc|error' | tail -30
+done
+if [ -f "$KIT/logs-only" ]; then
+  echo; echo "== logs only: nothing installed or changed; rebooting into the normal system"
+  sync; exit 0
+fi
+
 # 3. Install the frame software from the card (same steps as install.sh, without apt/internet).
 if [ -d "$KIT/paperframe" ]; then
   echo "== installing frame software from the card"

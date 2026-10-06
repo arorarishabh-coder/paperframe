@@ -22,6 +22,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("bootfs", type=Path)
     ap.add_argument("--actions-on", action="store_true", help="install paperframe-netd with actions = true")
+    ap.add_argument("--logs-only", action="store_true", help="only copy the diagnostic report + previous boots' logs onto the card; change nothing")
     a = ap.parse_args()
     boot = a.bootfs
     cmdline = boot / "cmdline.txt"
@@ -37,6 +38,8 @@ def main() -> int:
     (kit / "repair.sh").write_bytes((ROOT / "tools" / "repair" / "repair.sh").read_bytes().replace(b"\r\n", b"\n"))
     (kit / "net-report.sh").write_bytes((ROOT / "tools" / "repair" / "net-report.sh").read_bytes().replace(b"\r\n", b"\n"))
     (kit / "wifi.txt").write_text("", encoding="utf-8")
+    if a.logs_only:
+        (kit / "logs-only").write_text("export logs only\n", encoding="utf-8")
     if a.actions_on:
         (kit / "actions-on").write_text("approved by the owner\n", encoding="utf-8")
     line = cmdline.read_text(encoding="utf-8").strip("\r\n")
@@ -45,7 +48,7 @@ def main() -> int:
     if "paperframe-repair" not in line:
         line += HOOK
     cmdline.write_bytes((line + "\n").encode("utf-8"))  # one line, LF
-    print(f"repair kit ready on {boot} (netd actions {'ON' if a.actions_on else 'off'})")
+    print(f"repair kit ready on {boot} ({'logs only' if a.logs_only else 'netd actions ' + ('ON' if a.actions_on else 'off')})")
     return 0
 
 
