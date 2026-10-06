@@ -87,9 +87,11 @@ ExecStart=/usr/local/sbin/paperframe-net-report
 EOF
   cat > /etc/systemd/system/paperframe-net-report.timer <<'EOF'
 [Unit]
-Description=Paperframe network report 3 minutes after boot
+Description=Paperframe network report 3 and 40 minutes after boot
 [Timer]
 OnBootSec=3min
+# again at 40 min: by then the setup hotspot has been up for ~10 min (phones' join attempts show)
+OnBootSec=40min
 [Install]
 WantedBy=timers.target
 EOF

@@ -19,7 +19,9 @@ done
 echo "== NetworkManager log (this boot)"
 journalctl -b -u NetworkManager --no-pager 2>/dev/null | grep -iE 'wlan0|sae|auth|assoc|fail|reason|activation|state change|secrets' | grep -viE 'psk=|password' | tail -80
 echo "== wpa_supplicant log (this boot)"
-journalctl -b -u wpa_supplicant --no-pager 2>/dev/null | grep -viE 'psk=|password' | tail -40
+journalctl -b -u wpa_supplicant --no-pager 2>/dev/null | grep -viE 'psk=|password' | grep -v 'REGDOM-CHANGE\|DSCP-POLICY' | tail -120
+echo "== access point (setup hotspot): phones that tried to join"
+journalctl -b --no-pager 2>/dev/null | grep -E 'AP-STA|EAPOL|4-Way|WPA: |hostapd|brcmf_.*(ap|key|sae)|IEEE 802.11|dnsmasq-dhcp' | grep -viE 'psk=|password' | tail -60
 echo "== Wi-Fi driver (this boot)"; journalctl -b -k --no-pager 2>/dev/null | grep -iE 'brcm|wlan' | tail -30
 echo "== addresses"; ip -br addr 2>/dev/null
 echo "== paperframe-netd"; systemctl is-active paperframe-netd 2>/dev/null; sed -E 's/"setup_password": "[^"]*"/"setup_password": "(on the glass)"/' /run/paperframe/net.json 2>/dev/null; echo

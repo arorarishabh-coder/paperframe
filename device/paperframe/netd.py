@@ -57,6 +57,12 @@ SETUP_UNSEEN_SEC = 900  # none of its networks in range for 15 min: moved, or th
 SETUP_STUCK_SEC = 1800  # a saved network is in range but won't connect for 30 min (password changed?)
 RETRY_KNOWN_SEC = 300  # in setup: look for saved networks again (never while a phone is connected)
 HOTSPOT_RETRY_SEC = 300
+# While offline with a saved network in range, ask NetworkManager to join it ourselves. NM gives up on
+# a network after one failed handshake ("no-secrets") and never auto-retries it, so without this one
+# bad handshake (seen 2026-10-05: router RSNXE mismatch) keeps the frame offline until a reboot.
+REJOIN_AFTER_SEC = 45  # let NM's own reconnect (a rekey, a roam) finish first
+REJOIN_FAST_SEC = 60  # first 10 minutes offline
+REJOIN_SLOW_SEC = 180  # after that
 REACH_EVERY_SEC = 120
 REBOOT_EVERY_SEC = 6 * 3600
 SETUP_CON = "paperframe-setup"
@@ -100,7 +106,10 @@ class Nmcli:
         self._run = run
 
     def _nm(self, *args: str, timeout: float = 30) -> subprocess.CompletedProcess:
-        return self._run(["nmcli", *args], capture_output=True, text=True, timeout=timeout, check=False)
+        try:
+            return self._run(["nmcli", *args], capture_output=True, text=True, timeout=timeout, check=False)
+        except subprocess.TimeoutExpired:  # a hung nmcli counts as a failure, never an exception
+            return subprocess.CompletedProcess(["nmcli", *args], 124, stdout="", stderr="timed out")
 
     def ok(self, *args: str, timeout: float = 30) -> bool:
         return self._nm(*args, timeout=timeout).returncode == 0
@@ -186,11 +195,22 @@ class Nmcli:
         return (True, "") if r.returncode == 0 else (False, "The frame couldn't save that network.")
 
     def start_hotspot(self, ssid: str, psk: str) -> bool:
+        # Built by hand rather than `nmcli device wifi hotspot`: the Pi 3's BCM43430 rejects that
+        # profile's keys ("key setting validation failed", 2026-10-05). Plain WPA2-PSK/CCMP, no PMF.
         self.ok("connection", "delete", "id", SETUP_CON)
-        if not self.ok("device", "wifi", "hotspot", "ifname", IFACE, "con-name", SETUP_CON, "ssid", ssid, "band", "bg", "password", psk, timeout=45):
+        if not self.ok(
+            "connection", "add", "type", "wifi", "ifname", IFACE, "con-name", SETUP_CON, "ssid", ssid,
+            "connection.autoconnect", "no", "802-11-wireless.mode", "ap", "802-11-wireless.band", "bg",
+            "802-11-wireless.channel", "6", "802-11-wireless.powersave", "2",
+            "ipv4.method", "shared", "ipv6.method", "disabled",  # NM's shared mode serves 10.42.0.1
+            "wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.proto", "rsn", "wifi-sec.pairwise", "ccmp",
+            "wifi-sec.group", "ccmp", "wifi-sec.pmf", "disable", "wifi-sec.psk", psk,
+        ):
             return False
-        self.ok("connection", "modify", SETUP_CON, "connection.autoconnect", "no")  # NM's shared mode serves 10.42.0.1
-        return True
+        if self.ok("--wait", "30", "connection", "up", SETUP_CON, timeout=45):
+            return True
+        self.ok("connection", "down", SETUP_CON)  # never leave a half-started access point behind
+        return False
 
     def stop_hotspot(self) -> None:
         self.ok("connection", "down", SETUP_CON)
@@ -250,6 +270,7 @@ class NetD:
     setup_started: float = 0.0
     last_known_try: float = 0.0
     last_submit: float = -1e9
+    last_rejoin: float = -1e9
     hotspot_failed_at: float = -1e9
     error: str | None = None
     pending: tuple[str, str] | None = None  # (ssid, password) submitted on the setup page
@@ -344,6 +365,16 @@ class NetD:
                 self.known_seen = now
             if not known:
                 self.known_seen = None  # a frame that knows no network goes to setup quickly
+            in_range = [s for s, _, _ in self.scan_cache if s in known]  # strongest first
+            every = REJOIN_FAST_SEC if down < 600 else REJOIN_SLOW_SEC
+            nm_trying = dev_state.startswith("connecting")
+            if in_range and not nm_trying and down >= REJOIN_AFTER_SEC and now - self.last_rejoin >= every and self._act("rejoin a saved network"):
+                self.last_rejoin = now
+                # One network per try (the strongest), so a tick never blocks for minutes.
+                if self.nm.up(known[in_range[0]]):
+                    log.info("rejoined a saved network after %ds offline", int(down))
+                    self._back_online()
+                    return
         if down >= RADIO_CYCLE_SEC and not self.radio_cycled and self._act("restart the Wi-Fi radio"):
             log.info("no Wi-Fi for %ds: restarting the radio", int(down))
             self.nm.radio_cycle()

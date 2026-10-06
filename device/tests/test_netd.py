@@ -22,6 +22,7 @@ class FakeNm:
         self.calls: list[str] = []
         self.hotspot = False
         self.phones = 0
+        self.refuse: set[str] = set()  # networks whose handshake keeps failing
 
     def device(self):
         return ("connected", "paperframe-setup") if self.hotspot else self.dev
@@ -43,7 +44,8 @@ class FakeNm:
         return self.phones
 
     def up(self, name):
-        if name in self.saved.values() and name in self.in_range:
+        self.calls.append(f"up:{name}")
+        if name in self.saved.values() and name in self.in_range and name not in self.refuse:
             self.dev = ("connected", name)
             self.hotspot = False
             return True
@@ -158,6 +160,84 @@ def test_router_power_cut_never_shows_setup(env):
     nm.dev = ("connected", "Home")
     run_for(d, clock, 30)
     assert d.state == "online"
+
+
+def test_one_failed_handshake_never_strands_the_frame(env):
+    # 2026-10-05: one bad handshake and NetworkManager stopped trying the home network for good.
+    # netd now asks it to join again itself, every minute at first, then every three minutes.
+    d, nm, clock, _, _ = env
+    d.tick()
+    nm.dev = ("disconnected", "--")
+    nm.refuse.add("Home")
+    run_for(d, clock, 600)
+    tries = nm.calls.count("up:Home")
+    assert 8 <= tries <= 11 and d.state == "offline" and not nm.hotspot
+    run_for(d, clock, 900)
+    assert 4 <= nm.calls.count("up:Home") - tries <= 6
+    nm.refuse.clear()  # the router behaves again
+    run_for(d, clock, 180)
+    assert d.state == "online" and status(d)["ssid"] == "Home"
+
+
+def test_rejoin_is_observe_only_until_actions_are_on(env):
+    d, nm, clock, _, _ = env
+    d.actions = False
+    d.tick()
+    nm.dev = ("disconnected", "--")
+    run_for(d, clock, 300)
+    assert "up:Home" not in nm.calls and status(d)["would"]
+
+
+def test_setup_hotspot_is_plain_wpa2_without_pmf():
+    seen: list[list[str]] = []
+
+    def run(args, **kw):
+        seen.append(args)
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+    assert N.Nmcli(run).start_hotspot("Paperframe-6CB1", "abcd2345")
+    add = next(a for a in seen if "add" in a)
+    val = lambda k: add[add.index(k) + 1]  # noqa: E731
+    assert val("802-11-wireless.mode") == "ap" and val("wifi-sec.key-mgmt") == "wpa-psk"
+    assert val("wifi-sec.pmf") == "disable" and val("ipv4.method") == "shared"
+    assert val("connection.autoconnect") == "no" and val("802-11-wireless.band") == "bg"
+    assert seen[-1][-2:] == ["up", "paperframe-setup"]
+
+
+def test_a_hotspot_that_fails_to_come_up_is_taken_down():
+    seen: list[list[str]] = []
+
+    def run(args, **kw):
+        seen.append(args)
+        if "up" in args:
+            raise subprocess.TimeoutExpired(args, 45)  # nmcli hung
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+    assert not N.Nmcli(run).start_hotspot("Paperframe-6CB1", "abcd2345")
+    assert seen[-1][-3:] == ["connection", "down", "paperframe-setup"]
+
+
+def test_rejoin_waits_while_networkmanager_is_still_connecting(env):
+    d, nm, clock, _, _ = env
+    d.tick()
+    nm.dev = ("connecting (configuring)", "Home")
+    run_for(d, clock, 300)
+    assert "up:Home" not in nm.calls
+    nm.dev = ("connected", "Home")  # NM got there by itself
+    run_for(d, clock, 15)
+    nm.dev = ("disconnected", "--")  # a fresh, short drop
+    run_for(d, clock, 30)
+    assert "up:Home" not in nm.calls  # a short drop: NM gets the first 45 s
+
+
+def test_rejoin_tries_only_the_strongest_saved_network_per_try(env):
+    d, nm, clock, _, _ = env
+    nm.saved["Neighbour"] = "Neighbour"
+    nm.refuse.update({"Home", "Neighbour"})
+    d.tick()
+    nm.dev = ("disconnected", "--")
+    run_for(d, clock, 120)
+    assert "up:Home" in nm.calls and "up:Neighbour" not in nm.calls
 
 
 def test_a_frame_that_knows_no_network_offers_setup_within_two_minutes(env):
