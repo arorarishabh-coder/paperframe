@@ -20,7 +20,7 @@ import { PORTFOLIO_ROWS } from "@/render/pages/portfolio";
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r20"; // r20: portfolio redesign (at a glance)
+const RENDER_VERSION = "r21"; // r21: portfolio as a Schwab-style summary + positions table
 
 /** The morning briefing is on the frame from 5 AM until 9 AM, local time (7.6). */
 const MORNING_FROM = 5;
