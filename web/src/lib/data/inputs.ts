@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { RenderInput } from "@/render";
-import type { AgendaData, DayData, WorldData, Clock, CommuteData, HomeData, MorningData, NewsData, NotesData, Now, PageType, PortfolioData, RemindersData, SportsData } from "@/render/types";
+import type { AgendaData, DayData, WorldData, Clock, CommuteData, HomeData, MorningData, NewsData, NotesData, Now, PageType, PortfolioData, RemindersData, RoutineData, SportsData, EventsData } from "@/render/types";
 import { noteWhen } from "@/lib/notes-text";
 import { cleanWorldClocks, worldPlace } from "@/lib/world-clocks";
 import { loadDoodle } from "@/lib/doodle";
@@ -14,8 +14,9 @@ import { safeFetch } from "./safe-fetch";
 import { ensurePanel } from "./photo-panel";
 import { getSchwabLink, schwabFrameNote, schwabStatus } from "./schwab";
 import { binsOn } from "@/lib/bins";
-import { activeRoutine, doneToday, listRoutines, localParts, routineData, routineHash } from "@/lib/routines";
+import { activeRoutine, doneToday, listRoutines, localParts, resultsDue, resultsWhen, ROUTINE_LAYOUT, routineData, routineHash, routineResults } from "@/lib/routines";
 import { cleanTeams, loadSnapshots } from "./sports";
+import { choiceOf, loadEvents, WHEN_LABELS } from "./events";
 import { describeWeather } from "@/render/weather-codes";
 import { PORTFOLIO_ROWS } from "@/render/pages/portfolio";
 
@@ -23,7 +24,7 @@ import { PORTFOLIO_ROWS } from "@/render/pages/portfolio";
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r23"; // r23: Sports page; trash/recycling icons; portfolio from Schwab numbers
+const RENDER_VERSION = "r24"; // r24: Events page (single-word caps); r23: Sports page; trash/recycling icons; portfolio from Schwab numbers
 
 /** The morning briefing is on the frame from 5 AM until 9 AM, local time (7.6). */
 const MORNING_FROM = 5;
@@ -535,6 +536,37 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
     });
   }
 
+  // ---------------------------------------------------------------- local events (Ticketmaster)
+  const evChoice = choiceOf(s as Parameters<typeof choiceOf>[0]);
+  // Only what's still ahead: past days, and today's events that have already started, drop off.
+  const evToday = new Intl.DateTimeFormat("en-CA", { timeZone: s.timezone }).format(new Date());
+  const evNow = new Intl.DateTimeFormat("en-GB", { timeZone: s.timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+  const evList = (evChoice ? await loadEvents(evChoice) : null)?.filter((e) => e.date > evToday || (e.date === evToday && (!e.time || e.time.slice(0, 5) >= evNow)));
+  if (evChoice && evList?.length) {
+    const near = evChoice.label ? ` near ${evChoice.label}` : " nearby";
+    const fmtTime = (t: string | null) => {
+      if (!t) return null;
+      const [h, m] = t.split(":").map(Number);
+      return `${((h + 11) % 12) + 1}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`;
+    };
+    const kindOf = (e: (typeof evList)[number]) => [e.segment === "Arts & Theatre" ? "Arts" : e.segment, e.genre].filter(Boolean).join(" · ") + (e.priceFrom ? ` · from $${Math.round(e.priceFrom)}` : "");
+    const data: EventsData = {
+      title: `${WHEN_LABELS[evChoice.when].replace("Next 7 days", "This week").replace("Next 14 days", "Next two weeks")}${near}`,
+      source: "Events from Ticketmaster",
+      events: evList.slice(0, 8).map((e) => {
+        const d = new Date(`${e.date}T12:00:00Z`);
+        return {
+          weekday: new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" }).format(d),
+          day: String(d.getUTCDate()),
+          name: e.name,
+          where: [fmtTime(e.time), e.venue].filter(Boolean).join(" · "),
+          kind: kindOf(e),
+        };
+      }),
+    };
+    items.push({ page: "events", item_id: "events", hash: fingerprint({ data, dateKey }), build: async () => ({ type: "events", data }) });
+  }
+
   // ---------------------------------------------------------------- sports (followed teams)
   const followed = cleanTeams(s.sports_teams);
   if (followed.length) {
@@ -574,12 +606,22 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
   }
 
   // ---------------------------------------------------------------- kids' routine (only during its window)
-  const routine = activeRoutine(await listRoutines(uid), s.timezone);
+  const allRoutines = await listRoutines(uid);
+  const routine = activeRoutine(allRoutines, s.timezone);
   if (routine) {
     const today = localParts(s.timezone).date;
     const done = await doneToday(routine.id, today);
     const data = routineData(routine, done, clockOnly);
     items.push({ page: "routine", item_id: routine.id, hash: routineHash(routine, done, today), build: async () => ({ type: "routine", data }) });
+  } else {
+    // Habit tracker: a routine's results page during its results hour (bedtime results the next
+    // morning, morning results after school), when something was ticked that day.
+    for (const { routine: r, day } of resultsDue(allRoutines, s.timezone)) {
+      const res = await routineResults(r, day); // null when nothing was ticked: another child's may still show
+      if (!res) continue;
+      const data: RoutineData = { ...routineData(r, res.done, clockOnly), results: { when: resultsWhen(r, day, s.timezone), message: res.message, week: res.week } };
+      items.push({ page: "routine", item_id: `results-${r.id}`, hash: fingerprint({ v: ROUTINE_LAYOUT, r: [r.name, r.child_name, r.steps], res }), build: async () => ({ type: "routine", data }) });
+    }
   }
 
   return items;

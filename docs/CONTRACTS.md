@@ -171,3 +171,12 @@ settings · devices · photos · caption_history · portfolio_lots · quotes · 
 - `NEWS_CATEGORIES` (business, world, us, technology, science); every source belongs to one. Settings shows a switch per category over its sources (the `news_prefs` per-source rows are unchanged), and everything downstream filters by enabled sources.
 - The news job keeps 30 stories per category, and fetches and AI-digests only sources that at least one frame owner has on.
 
+
+## Local events (2026-10-07, Ticketmaster Discovery API)
+- Settings (0047/0048/0050): `events_place` jsonb `{label ≤40, lat, lon}` or null (= the weather city), `events_radius` 5–100 mi, `events_when` weekend|week|fortnight, `events_types` ⊆ music/sports/arts/family/comedy/film, `events_keywords` ≤5 × 40 chars (favourites, any type, searched first), `events_family` (drops crude/“18+”/“21+” titles and Ticketmaster `legalAgeEnforced` events). DB checks mirror `saveEvents`.
+- `events_cache` (server-only, `revoke all`): key = sha256 of the whole choice; refreshed every 6 h by the jobs tick (5 calls/s spacing, a 429 never gets cached), right after a save (`after()`, ≤10 saves/h/user), rows older than 2 days deleted.
+- Frame `events` page (`EventsData { title, source, events: { weekday, day, name, where, kind }[] }`, ≤8, two columns): only events still ahead; hidden when the cache is older than 24 h or empty. Credit "Events from Ticketmaster". New frames start with Events off (Settings → Pages); key `TICKETMASTER_API_KEY`.
+
+## Kids' routine results (2026-10-07)
+- `routines.results_time` (null = off, opt-in), `child_age`, `ai_messages` (default false, 0049). The results time must fall outside the routine's window and by 23:00.
+- `routine_messages` one per routine + day, regenerated when `done_key` (the ticked steps) changes. AI (Haiku, 8 s, no retries) only when `ai_messages`; it gets age, morning/evening, step labels with the child's name removed, and counts; never the name. Every message passes `kidSafe`, else the vetted bank.

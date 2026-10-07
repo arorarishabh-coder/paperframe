@@ -154,6 +154,23 @@ export function sampleInputs(): Record<string, RenderInput> {
         ],
       },
     },
+    events: {
+      type: "events",
+      data: {
+        title: "This week near Coppell",
+        source: "Events from Ticketmaster",
+        events: [
+          { weekday: "Thu", day: "8", name: "Dallas Cowboys vs. Tampa Bay Buccaneers", where: "7:15 PM · AT&T Stadium", kind: "Sports · Football" },
+          { weekday: "Thu", day: "8", name: "Sonic Live in Concert", where: "8 PM · The Pavilion at Toyota Music Factory", kind: "Arts · Classical" },
+          { weekday: "Fri", day: "9", name: "Role Model Presents: Chuck On Tour", where: "8 PM · The Pavilion at Toyota Music Factory", kind: "Music · Pop" },
+          { weekday: "Sat", day: "10", name: "Oklahoma Sooners Football vs. Texas Longhorns Football", where: "2:30 PM · Cotton Bowl", kind: "Sports · Football · from $95" },
+          { weekday: "Sat", day: "10", name: "Kacey Musgraves - Middle of Nowhere Tour", where: "7:30 PM · American Airlines Center", kind: "Music · Country" },
+          { weekday: "Sun", day: "11", name: "wave to earth - the pieces tour", where: "8:15 PM · The Pavilion at Toyota Music Factory", kind: "Music · Pop" },
+          { weekday: "Mon", day: "12", name: "Logic & G-Eazy: The Endless Summer Tour Part II", where: "7 PM · The Pavilion at Toyota Music Factory", kind: "Music · Hip-Hop/Rap" },
+          { weekday: "Tue", day: "13", name: "Dallas Stars vs. Colorado Avalanche", where: "7:30 PM · American Airlines Center", kind: "Sports · Hockey" },
+        ],
+      },
+    },
     sports: {
       type: "sports",
       data: {
@@ -212,6 +229,34 @@ export function sampleInputs(): Record<string, RenderInput> {
         window: "3:30 – 5:00 PM",
         cheer: "Great job!",
         steps: ["backpack", "wash", "water", "tidy", "hair", "shoes", "dress", "story"].map((icon, i) => ({ icon: icon as "bath", label: "Very long label", done: i % 2 === 0 })),
+      },
+    },
+    "routine-results": {
+      type: "routine",
+      data: {
+        clock,
+        name: "Bedtime",
+        child: "Ava",
+        window: "7:00 – 8:30 PM",
+        cheer: "Sweet dreams, Ava.",
+        steps: ["bath", "pyjamas", "teeth", "potty", "tidy", "story", "bed"].map((icon, i) => ({ icon: icon as "bath", label: icon, done: i !== 4 })),
+        results: {
+          when: "Last night",
+          message: "So many stars, Ava! Great work with brush teeth.",
+          week: (["full", "part", "full", "full", "part", "off", "none"] as const).map((state, i) => ({ label: "MTWTFSS"[i], state })),
+        },
+      },
+    },
+    "routine-results-all": {
+      type: "routine",
+      data: {
+        clock,
+        name: "Morning",
+        child: null,
+        window: "7:00 – 8:30 AM",
+        cheer: "Have a happy day!",
+        steps: ["sun", "dress", "breakfast", "shoes"].map((icon) => ({ icon: icon as "sun", label: icon, done: true })),
+        results: { when: "This morning", message: "All done, all by you! High five!", week: (["full", "full", "full", "none", "none", "off", "off"] as const).map((state, i) => ({ label: "MTWTFSS"[i], state })) },
       },
     },
     "routine-done": {

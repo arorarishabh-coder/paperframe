@@ -32,7 +32,7 @@ export async function addRoutine(kind: unknown) {
   });
 }
 
-export type RoutineInput = { name: string; child_name: string; start_time: string; end_time: string; days: number[]; steps: { icon: string; label: string }[] };
+export type RoutineInput = { name: string; child_name: string; start_time: string; end_time: string; days: number[]; steps: { icon: string; label: string }[]; child_age: number | null; results_time: string | null; ai_messages: boolean };
 
 export async function saveRoutine(id: unknown, input: RoutineInput) {
   return attempt(async () => {
@@ -46,8 +46,18 @@ export async function saveRoutine(id: unknown, input: RoutineInput) {
     if (!days.length) throw new UserError("Pick at least one day.");
     const steps = cleanSteps(input?.steps?.map((s) => ({ icon: s.icon, label: cleanNoteText(s.label, 18) })));
     if (!steps.length) throw new UserError("Add at least one step.");
+    const age = input?.child_age == null ? null : Number.isInteger(input.child_age) && input.child_age >= 2 && input.child_age <= 10 ? input.child_age : undefined;
+    if (age === undefined) throw new UserError("Pick an age from 2 to 10 (or leave it blank).");
+    const resultsTime = input?.results_time == null || input.results_time === "" ? null : TIME.test(String(input.results_time)) ? input.results_time : undefined;
+    if (resultsTime === undefined) throw new UserError("Pick when the results show (or turn them off).");
+    if (resultsTime && resultsTime >= input.start_time && resultsTime < input.end_time) throw new UserError("Results show after the routine ends (or before it starts), not during it.");
+    if (resultsTime && resultsTime.slice(0, 5) > "23:00") throw new UserError("Pick a results time by 11 PM.");
     const { supabase, user } = await requireUser();
-    const { data, error } = await supabase.from("routines").update({ name, child_name: child, start_time: input.start_time, end_time: input.end_time, days, steps }).eq("id", rid).select("id");
+    const { data, error } = await supabase
+      .from("routines")
+      .update({ name, child_name: child, start_time: input.start_time, end_time: input.end_time, days, steps, child_age: age, results_time: resultsTime, ai_messages: input?.ai_messages === true })
+      .eq("id", rid)
+      .select("id");
     if (error || !data?.length) throw new UserError("Couldn't save that routine.");
     queueRender(user.id);
     revalidatePath("/app/routines");

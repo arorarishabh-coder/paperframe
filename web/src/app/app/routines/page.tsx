@@ -1,5 +1,5 @@
 import { requirePageUser } from "@/lib/auth";
-import { activeRoutine, doneToday, listRoutines, localParts, windowLabel } from "@/lib/routines";
+import { activeRoutine, doneToday, lastRunDay, listRoutines, localParts, routineResults, windowLabel } from "@/lib/routines";
 import { ensureSettings } from "@/lib/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { KidsTabs } from "../kids-tabs";
@@ -29,6 +29,17 @@ export default async function RoutinesPage() {
       window: windowLabel(r),
       done: await doneToday(r.id, today),
       live: r.id === live,
+      child_age: r.child_age,
+      results_time: r.results_time ? r.results_time.slice(0, 5) : null,
+      ai_messages: r.ai_messages,
+      latest: await (async () => {
+        if (!r.results_time) return null; // results off: nothing is made or sent anywhere
+        const day = lastRunDay(r, settings.timezone);
+        const res = day ? await routineResults(r, day).catch(() => null) : null;
+        return res && day
+          ? { when: day === today ? "Today" : new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }), done: res.done.length, total: r.steps.length, message: res.message, week: res.week }
+          : null;
+      })(),
     })),
   );
   return (

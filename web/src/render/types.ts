@@ -1,4 +1,11 @@
-export type PageType = "morning" | "agenda" | "day" | "home" | "world" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders" | "story" | "routine" | "sports";
+export type PageType = "morning" | "agenda" | "day" | "home" | "world" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders" | "story" | "routine" | "sports" | "events";
+
+/** Local events near the frame (2026-10-07), worded for the page. */
+export type EventsData = {
+  title: string; // "This week near Coppell"
+  source: string; // "Events from Ticketmaster"
+  events: { weekday: string; day: string; name: string; where: string; kind: string }[]; // up to 8, by date
+};
 
 /** Sports: followed teams, already worded for the frame (2026-10-07). */
 export type SportsData = {
@@ -14,6 +21,8 @@ export type RoutineData = {
   window: string; // "7:00 – 8:30 PM"
   cheer: string; // shown when every step is done
   steps: { icon: import("./routine-icons").RoutineIcon; label: string; done: boolean }[];
+  /** After the routine: the results page (habit tracker) instead of the live chart. */
+  results?: { when: string; message: string; week: { label: string; state: "full" | "part" | "none" | "off" | "future" }[] }; // when: "Last night", "This morning"
 };
 
 /** A picture-book page (story time): which story and which page (0 = the cover). */

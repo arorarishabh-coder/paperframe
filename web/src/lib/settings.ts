@@ -25,6 +25,12 @@ export type Settings = {
   recycling_every: number;
   recycling_anchor: string | null;
   sports_teams: unknown; // [{league, id?, name, abbr}], validated by cleanTeams
+  events_place: unknown; // {label, lat, lon} or null (the weather city)
+  events_radius: number;
+  events_types: string[];
+  events_when: string;
+  events_keywords: string[];
+  events_family: boolean;
 };
 
 /** Every user gets a settings row with the schema defaults the first time we see them. Idempotent. */

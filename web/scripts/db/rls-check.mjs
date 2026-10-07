@@ -199,6 +199,9 @@ await check("anon cannot read rate_events", "anon", "select * from rate_events",
 await check("user cannot read job_runs", A, "select * from job_runs", "error:42501");
 await check("user cannot write job_runs", A, "insert into job_runs (job) values ('x')", "error:42501");
 await check("anon cannot read job_runs", "anon", "select * from job_runs", "error:42501");
+await check("user cannot read events_cache", A, "select * from events_cache", "error:42501");
+await check("anon cannot read events_cache", "anon", "select * from events_cache", "error:42501");
+await check("user cannot write events_cache", A, "insert into events_cache (key, data) values (repeat('a', 64), '[]')", "error:42501");
 await check("user cannot read weather snapshots (others' locations)", A, "select * from weather_snapshots", "error:42501");
 await check("user cannot TRUNCATE (bypasses RLS)", A, "truncate settings", "error:42501");
 await check("anon cannot TRUNCATE", "anon", "truncate photos", "error:42501");

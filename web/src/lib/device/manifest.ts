@@ -11,7 +11,7 @@ import { ensureRendered, type RenderedItem } from "./render-store";
 import { getStory, isLive, storyItemId } from "@/lib/story";
 import { activeRoutine, listRoutines } from "@/lib/routines";
 
-const PAGE_TYPES: PageType[] = ["morning", "agenda", "day", "home", "world", "weather", "photos", "portfolio", "sports", "news", "notes", "commute", "reminders"];
+const PAGE_TYPES: PageType[] = ["morning", "agenda", "day", "home", "world", "weather", "photos", "portfolio", "sports", "events", "news", "notes", "commute", "reminders"];
 const hhmm = (t: string | null) => (t ? t.slice(0, 5) : null);
 const STALE_MS = 10 * 60 * 1000;
 
@@ -126,7 +126,7 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
       pinned: settings.pinned_photo_id ? { page: "photos", item_id: settings.pinned_photo_id } : null,
     },
     pages: pages
-      .filter((type) => type !== "routine" && rendered.some((r) => r.page === type))
+      .filter((type) => rendered.some((r) => r.page === type && (type !== "routine" || r.item_id.startsWith("results-"))))
       .map((type) => ({
         type,
         // Portfolio over several pages (positions, 12 each): the page stays up one dwell per page and
@@ -140,7 +140,7 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
         // (story pages never appear here: they only come with an open book, above)
         items: sortItems(
           type,
-          rendered.filter((r) => r.page === type),
+          rendered.filter((r) => r.page === type && (type !== "routine" || r.item_id.startsWith("results-"))),
         ).map((r) => ({
           id: r.item_id,
           image_url: `/api/device/image/${type}/${encodeURIComponent(r.item_id)}`,

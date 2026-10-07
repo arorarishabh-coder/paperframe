@@ -5,7 +5,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // first news run digests several stories
 
-const JOBS: JobName[] = ["weather", "schwab", "quotes", "sports", "news", "captions", "commute", "calendar", "mail", "render"];
+const JOBS: JobName[] = ["weather", "schwab", "quotes", "sports", "events", "news", "captions", "commute", "calendar", "mail", "render"];
 
 function authorized(req: Request): boolean {
   const secret = process.env.CRON_SECRET;

@@ -12,9 +12,10 @@ import { refreshNews } from "./news";
 import { jumpToRoutine, listRoutines } from "@/lib/routines";
 import { refreshSchwab, SCHWAB_EVERY_MIN, SCHWAB_MARKET_EVERY_MIN } from "./schwab";
 import { anyLive, refreshSports } from "./sports";
+import { refreshEvents } from "./events";
 import { refreshAllWeather } from "./weather";
 
-export type JobName = "weather" | "schwab" | "quotes" | "sports" | "news" | "captions" | "commute" | "calendar" | "mail" | "render";
+export type JobName = "weather" | "schwab" | "quotes" | "sports" | "events" | "news" | "captions" | "commute" | "calendar" | "mail" | "render";
 type JobRun = { job: string; last_run_at: string | null; last_ok_at: string | null };
 /** Limit a run to one user's data (manual refresh buttons, the live test). News is shared and never scoped. */
 export type Scope = { userId?: string };
@@ -87,8 +88,11 @@ export async function renderUser(userId: string) {
   if (out.some((r) => r.page === "morning")) await jumpToMorning(settings);
   const routine = out.find((r) => r.page === "routine");
   if (routine) {
-    const r = (await listRoutines(userId)).find((x) => x.id === routine.item_id);
-    if (r) await jumpToRoutine(userId, r, settings.timezone); // once, when its window opens
+    const results = routine.item_id.startsWith("results-");
+    const r = (await listRoutines(userId)).find((x) => x.id === routine.item_id.replace(/^results-/, ""));
+    const quiet = inQuietHours(localNow(settings.timezone).hhmm, settings.quiet_start, settings.quiet_end);
+    // Once, when its window or results hour opens; a results page waits for quiet hours to end (no flash in a child's room).
+    if (r && !(results && quiet)) await jumpToRoutine(userId, r, settings.timezone, results ? "results" : "chart");
   }
   return out.length;
 }
@@ -187,6 +191,8 @@ export async function tick(force: JobName[] = [], scope: Scope = {}) {
           return quotesDue(last);
         case "news":
           return minutesSince(last?.last_run_at) >= 20;
+        case "events":
+          return minutesSince(last?.last_run_at) >= 30; // each choice refreshes itself every 6 h; new choices are picked up within 30 min
         case "sports":
           // Every 15 min; every 5 (each tick) while a followed team is playing.
           return minutesSince(last?.last_run_at) >= ((await anyLive()) ? 4 : 14);
@@ -207,6 +213,7 @@ export async function tick(force: JobName[] = [], scope: Scope = {}) {
     // Schwab first: newly bought tickers then get prices in the same run.
     if (await due("schwab")) results.push(await record("schwab", () => refreshSchwab({ userId: scope.userId }), scoped));
     if (await due("quotes")) results.push(await record("quotes", () => refreshQuotes({ userId: scope.userId }), scoped));
+    if (await due("events")) results.push(await record("events", () => refreshEvents({ userId: scope.userId }), scoped));
     if (await due("sports")) results.push(await record("sports", () => refreshSports({ userId: scope.userId }), scoped));
     if (await due("news")) results.push(await record("news", () => refreshNews(), scoped));
     if (await due("calendar")) results.push(await record("calendar", () => refreshCalendars({ userId: scope.userId }), scoped));

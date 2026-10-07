@@ -17,14 +17,17 @@ function ai(): Anthropic {
   return client;
 }
 
-async function parse<T extends z.ZodType>(schema: T, params: { system: string; content: Anthropic.MessageParam["content"]; maxTokens: number }): Promise<z.infer<T>> {
-  const res = await ai().messages.parse({
+async function parse<T extends z.ZodType>(schema: T, params: { system: string; content: Anthropic.MessageParam["content"]; maxTokens: number; timeoutMs?: number }): Promise<z.infer<T>> {
+  const res = await ai().messages.parse(
+    {
     model: MODEL,
     max_tokens: params.maxTokens,
     system: params.system,
     messages: [{ role: "user", content: params.content }],
     output_config: { format: zodOutputFormat(schema) },
-  });
+    },
+    params.timeoutMs ? { timeout: params.timeoutMs, maxRetries: 0 } : undefined,
+  );
   if (res.stop_reason === "refusal") throw new Error("model declined the request");
   if (!res.parsed_output) throw new Error(`no structured output (stop_reason=${res.stop_reason})`);
   return res.parsed_output;
@@ -200,4 +203,35 @@ export async function mailTasks(emails: { from: string; subject: string; preview
   });
   // The sender is taken from the email itself (never the model's words), trimmed to whole words.
   return out.tasks.slice(0, 6).map((t) => ({ task: fitLine(t.task, 48), from: fitLine(emails[t.email - 1]?.from ?? t.from, 22), due: t.due ? fitLine(t.due, 12) : null }));
+}
+
+// ---------------------------------------------------------------- kids' habit tracker
+const KidMessage = z.object({
+  message: z.string().describe("One short, warm sentence or two for a young child, at most 12 words"),
+});
+
+/**
+ * An encouraging line for a child after a routine (2026-10-07). Only a first name, an age, the
+ * steps done and not done, and this week's count go in. The caller checks the answer with
+ * kidSafe() and falls back to the message bank.
+ */
+export async function kidMessage(input: { age: number | null; evening: boolean; done: string[]; notDone: string[]; daysAllDoneThisWeek: number }): Promise<string> {
+  const out = await parse(KidMessage, {
+    system: [
+      "You write one encouraging line for a young child (about 2 to 10 years old), shown on a family picture frame after their morning or bedtime routine. A parent may read it aloud.",
+      "Rules: at most 12 words. Warm, simple words a small child knows. Praise effort and one specific thing they did (use a step from 'done').",
+      "Always positive: if few steps were done, encourage for tomorrow, never judge. Never mention steps that were not done. Never use: bad, lazy, naughty, missed, forgot, only, didn't, should, disappointed, or comparisons with other days or other children.",
+      "No emoji, no hashtags, no quotation marks. Do not use any name for the child (you are not told it); speak to them as 'you'. You may mention Plum, the friendly cat on the frame.",
+    ].join(" "),
+    content: JSON.stringify({
+      age: input.age ?? null,
+      routine: input.evening ? "bedtime" : "morning",
+      done: input.done,
+      not_done_count: input.notDone.length,
+      days_all_done_this_week: input.daysAllDoneThisWeek,
+    }),
+    maxTokens: 120,
+    timeoutMs: 8000, // runs inside the render job and page loads: never hang them
+  });
+  return out.message.replace(/["“”]/g, "").replace(/\s+/g, " ").trim();
 }
