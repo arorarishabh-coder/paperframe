@@ -103,7 +103,12 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
       .filter((type) => rendered.some((r) => r.page === type))
       .map((type) => ({
         type,
-        item_interval_sec: type === "photos" ? settings.photo_interval_sec : 0,
+        // Portfolio over several pages (positions, 12 each): the page stays up one dwell per page and
+        // turns to the next page each dwell, so every position is seen on each visit.
+        ...(type === "portfolio" && settings.auto_advance && rendered.filter((r) => r.page === "portfolio").length > 1
+          ? { dwell_sec: settings.page_dwell_sec * rendered.filter((r) => r.page === "portfolio").length }
+          : {}),
+        item_interval_sec: type === "photos" ? settings.photo_interval_sec : type === "portfolio" && settings.auto_advance ? settings.page_dwell_sec : 0, // parked (auto-advance off): stays put
         // The Briefing shows the next three stories each time it comes round (user request 2026-10-04).
         rotate_on_visit: type === "news",
         // (story pages never appear here: they only come with an open book, above)

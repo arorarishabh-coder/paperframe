@@ -224,3 +224,9 @@
 - Library: story_library (0039: first/last read, times read, last page), recorded on start, page turns (after the response) and "Read here". The Story tab lists every story with its record; "Read here" reads on the phone only. Ending a story keeps the book's pages; switching books keeps them too. STORY_ART_VERSION redraws kept pages after art changes.
 - QA (general-purpose reviewer as prd-qa): no P0/P1; fixed kept pages never getting art fixes, sunflower stem through the flower, on-the-fly page cost (reuse frame renders, immutable cache by art version), library count race, "Read here" unrecorded, seed on Plum's tail, last page shown.
 
+## 2026-10-07: trash & recycling icons, Schwab's own numbers, portfolio page 2
+- Trash & recycling (user: "not a full screen… just a subtle icon on the calendar page"): settings 0040 (trash_day, recycling_day, every week / every other week + a recycling date), lib/bins.ts, standard trash-can and three-arrow recycling icons beside collection days on the Agenda (a collection day shows even without events). Settings card "Trash & recycling".
+- Schwab numbers (user: "these do not match what is on the screen"): 0041; each synced position keeps Schwab's market value, price, day change $/%; totals over every position like Schwab's Account Summary (cash = accounts value − market value; gain = market value − cost basis; day % of start-of-day accounts value). Frame Portfolio and Home use them; Schwab synced every 15 min in market hours. Verified live against the user's screenshot.
+- Portfolio page 2 never showed: the page now stays up one dwell per page and turns pages (auto-advance only).
+- QA: no P0/P1; fixed false "no price" alert under Schwab, Home total from Schwab, parked portfolio flipping, redraws on time-only changes, agenda heading height with icons, recycling date validation (round-trip + must be a recycling weekday).
+

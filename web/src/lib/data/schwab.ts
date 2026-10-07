@@ -16,11 +16,12 @@ const TOKEN = testBase ? `${testBase}/schwab/v1/oauth/token` : "https://api.schw
 const ACCOUNTS = testBase ? `${testBase}/schwab/trader/v1/accounts?fields=positions` : "https://api.schwabapi.com/trader/v1/accounts?fields=positions";
 
 export const SCHWAB_LOGIN_DAYS = 7;
-export const SCHWAB_EVERY_MIN = 60; // positions change only when you trade
+export const SCHWAB_EVERY_MIN = 60; // outside market hours
+export const SCHWAB_MARKET_EVERY_MIN = 15; // US market hours: Schwab's prices and day change move
 const TICKER = /^[A-Z][A-Z0-9.\-]{0,9}$/;
 const KINDS = new Set(["EQUITY", "COLLECTIVE_INVESTMENT", "MUTUAL_FUND"]); // ETFs come back as COLLECTIVE_INVESTMENT
 
-export type SchwabLink = { user_id: string; refresh_token_enc: string; expires_at: string | null; last_ok_at: string | null; last_error: string | null; account_value?: number | null; cash?: number | null };
+export type SchwabLink = { user_id: string; refresh_token_enc: string; expires_at: string | null; last_ok_at: string | null; last_error: string | null; account_value?: number | null; cash?: number | null; market_value?: number | null; day_change?: number | null; cost_basis?: number | null };
 export type SchwabStatus = { state: "off" | "ok" | "soon" | "expired"; expiresAt: string | null; lastOkAt: string | null; error: string | null };
 
 const id = () => process.env.SCHWAB_CLIENT_ID;
@@ -58,10 +59,22 @@ export async function schwabExchange(code: string, redirectUri: string) {
   return { refreshToken: t.refresh_token, accessToken: t.access_token };
 }
 
-export type SchwabPosition = { ticker: string; shares: number; avgCost: number | null; account: string };
+export type SchwabPosition = {
+  ticker: string;
+  shares: number;
+  avgCost: number | null;
+  account: string;
+  // Schwab's own numbers (0041): the frame shows these, not its own quote math.
+  marketValue: number | null;
+  price: number | null;
+  dayChange: number | null;
+  dayChangePct: number | null;
+};
+/** Schwab-style account totals over EVERY position (options and cash funds too), like its Account Summary. */
+export type SchwabTotals = { accountValue: number | null; cash: number | null; marketValue: number | null; dayChange: number | null; costBasis: number | null };
 
 /** Every account's long stock/ETF/fund positions. Options, bonds and cash are left out (counted in `skipped`). */
-export async function fetchPositions(accessToken: string): Promise<{ positions: SchwabPosition[]; skipped: number; accountValue: number | null; cash: number | null }> {
+export async function fetchPositions(accessToken: string): Promise<{ positions: SchwabPosition[]; skipped: number } & SchwabTotals> {
   const res = await fetch(ACCOUNTS, { headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" }, signal: AbortSignal.timeout(20000), cache: "no-store" });
   if (!res.ok) throw new Error(`schwab accounts: HTTP ${res.status}`); // retried next hour; never wipes holdings
   const body = (await res.json()) as unknown;
@@ -71,8 +84,11 @@ export async function fetchPositions(accessToken: string): Promise<{ positions: 
   // Account Summary: total accounts value (liquidation value) and cash & cash investments
   // (cash balance + money market funds; negative when on margin), summed over accounts.
   let accountValue: number | null = null;
-  let cash: number | null = null;
+  let marketValue: number | null = null;
+  let dayChange: number | null = null;
+  let costBasis: number | null = null;
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const add = (sum: number | null, v: number | null) => (v == null ? sum : (sum ?? 0) + v);
   for (const a of body) {
     const acct = (a as { securitiesAccount?: Record<string, unknown> })?.securitiesAccount;
     if (!acct) continue;
@@ -81,26 +97,39 @@ export async function fetchPositions(accessToken: string): Promise<{ positions: 
     const bal = (acct.currentBalances ?? {}) as Record<string, unknown>;
     const lv = num(bal.liquidationValue);
     if (lv != null) accountValue = (accountValue ?? 0) + lv;
-    const c = num(bal.cashBalance);
-    const mmf = num(bal.moneyMarketFund) ?? 0;
-    const margin = num(bal.marginBalance);
-    // Margin accounts report the borrowed amount as marginBalance (negative), cash accounts don't.
-    const cashHere = c != null || margin != null ? (c ?? 0) + (margin ?? 0) + mmf : null;
-    if (cashHere != null) cash = (cash ?? 0) + cashHere;
     for (const p of Array.isArray(acct.positions) ? (acct.positions as Record<string, unknown>[]) : []) {
       const inst = (p.instrument ?? {}) as Record<string, unknown>;
       const ticker = String(inst.symbol ?? "").trim().toUpperCase().replace("/", ".");
       const shares = Number(p.longQuantity ?? 0) - Number(p.shortQuantity ?? 0);
+      // Totals count every position, shown or not (as Schwab's Account Summary does).
+      const mv = num(p.marketValue);
+      const avgP = num(p.averagePrice);
+      marketValue = add(marketValue, mv);
+      dayChange = add(dayChange, num(p.currentDayProfitLoss));
+      // Options are priced per contract (×100): their cost is market value − open P/L when Schwab gives it.
+      const openPL = num(p.longOpenProfitLoss) != null || num(p.shortOpenProfitLoss) != null ? (num(p.longOpenProfitLoss) ?? 0) + (num(p.shortOpenProfitLoss) ?? 0) : null;
+      costBasis = add(costBasis, mv != null && openPL != null ? mv - openPL : avgP != null && Number.isFinite(shares) ? avgP * shares : null);
       // Shorts count (negative shares), as in Schwab's own totals.
       if (!KINDS.has(String(inst.assetType)) || !TICKER.test(ticker) || shares === 0 || !Number.isFinite(shares) || Math.abs(shares) > 1e9) {
         skipped++;
         continue;
       }
       const avg = Number(p.averagePrice);
-      positions.push({ ticker, shares, avgCost: Number.isFinite(avg) && avg > 0 ? avg : null, account });
+      positions.push({
+        ticker,
+        shares,
+        avgCost: Number.isFinite(avg) && avg > 0 ? avg : null,
+        account,
+        marketValue: mv,
+        price: mv != null && shares ? Math.abs(mv / shares) : null,
+        dayChange: num(p.currentDayProfitLoss),
+        dayChangePct: num(p.currentDayProfitLossPercentage),
+      });
     }
   }
-  return { positions, skipped, accountValue, cash };
+  // Schwab's "Total cash & cash investments" is the accounts value minus the market value of everything held.
+  const cash = accountValue != null && marketValue != null ? accountValue - marketValue : null;
+  return { positions, skipped, accountValue, cash, marketValue, dayChange, costBasis };
 }
 
 /** Make the user's Schwab lots match `positions`, keeping each holding's hidden flag (and row, so its quote history stays). */
@@ -117,7 +146,8 @@ export async function saveSchwabLots(userId: string, positions: SchwabPosition[]
     else {
       const shares = prev.shares + p.shares;
       const cost = prev.avgCost != null && p.avgCost != null ? (prev.avgCost * prev.shares + p.avgCost * p.shares) / shares : null;
-      merged.set(k, { ...prev, shares, avgCost: cost });
+      const sum = (a: number | null, b: number | null) => (a == null && b == null ? null : (a ?? 0) + (b ?? 0));
+      merged.set(k, { ...prev, shares, avgCost: cost, marketValue: sum(prev.marketValue, p.marketValue), dayChange: sum(prev.dayChange, p.dayChange) });
     }
   }
   const byKey = new Map<string, { id: string }>();
@@ -132,7 +162,7 @@ export async function saveSchwabLots(userId: string, positions: SchwabPosition[]
   };
   for (const [k, p] of merged) {
     if (p.shares === 0) continue; // a long and a short that cancel out: nothing held (the old row, if any, is removed below)
-    const row = { ticker: p.ticker, shares: p.shares, cost_basis: p.avgCost, account_label: p.account };
+    const row = { ticker: p.ticker, shares: p.shares, cost_basis: p.avgCost, account_label: p.account, market_value: p.marketValue, last_price: p.price, day_change: p.dayChange, day_change_pct: p.dayChangePct };
     const was = byKey.get(k);
     if (was) {
       must((await db.from("portfolio_lots").update(row).eq("id", was.id)).error);
@@ -150,7 +180,7 @@ export async function saveSchwabLots(userId: string, positions: SchwabPosition[]
 }
 
 export async function getSchwabLink(userId: string): Promise<SchwabLink | null> {
-  const { data } = await createAdminClient().from("oauth_links").select("user_id, refresh_token_enc, expires_at, last_ok_at, last_error, account_value, cash").eq("user_id", userId).eq("provider", "schwab").maybeSingle();
+  const { data } = await createAdminClient().from("oauth_links").select("user_id, refresh_token_enc, expires_at, last_ok_at, last_error, account_value, cash, market_value, day_change, cost_basis").eq("user_id", userId).eq("provider", "schwab").maybeSingle();
   return (data as SchwabLink | null) ?? null;
 }
 
@@ -180,9 +210,9 @@ export async function syncSchwab(link: SchwabLink, accessToken?: string): Promis
       }
       access = (await token({ grant_type: "refresh_token", refresh_token: refresh })).access_token;
     }
-    const { positions, skipped, accountValue, cash } = await fetchPositions(access);
+    const { positions, skipped, accountValue, cash, marketValue, dayChange, costBasis } = await fetchPositions(access);
     const holdings = await saveSchwabLots(link.user_id, positions);
-    await db.from("oauth_links").update({ last_ok_at: new Date().toISOString(), last_error: null, account_value: accountValue, cash }).eq("user_id", link.user_id).eq("provider", "schwab");
+    await db.from("oauth_links").update({ last_ok_at: new Date().toISOString(), last_error: null, account_value: accountValue, cash, market_value: marketValue, day_change: dayChange, cost_basis: costBasis }).eq("user_id", link.user_id).eq("provider", "schwab");
     return { holdings, skipped };
   } catch (e) {
     const msg = e instanceof ReconnectError ? e.message : "Couldn't reach Schwab. Trying again soon.";

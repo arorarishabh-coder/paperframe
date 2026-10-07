@@ -20,6 +20,10 @@ export type Settings = {
   ai_tone: string;
   world_clocks: unknown; // [{label, tz}], validated by cleanWorldClocks
   weather_art: "cat" | "icon";
+  trash_day: number | null;
+  recycling_day: number | null;
+  recycling_every: number;
+  recycling_anchor: string | null;
 };
 
 /** Every user gets a settings row with the schema defaults the first time we see them. Idempotent. */

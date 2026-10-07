@@ -13,6 +13,7 @@ import { isUsable, loadSnapshot, nowFrom, weatherDataFrom, type Units } from "./
 import { safeFetch } from "./safe-fetch";
 import { ensurePanel } from "./photo-panel";
 import { getSchwabLink, schwabFrameNote, schwabStatus } from "./schwab";
+import { binsOn } from "@/lib/bins";
 import { describeWeather } from "@/render/weather-codes";
 import { PORTFOLIO_ROWS } from "@/render/pages/portfolio";
 
@@ -20,7 +21,7 @@ import { PORTFOLIO_ROWS } from "@/render/pages/portfolio";
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r21"; // r21: portfolio as a Schwab-style summary + positions table
+const RENDER_VERSION = "r22"; // r22: trash/recycling icons on the Agenda; portfolio from Schwab numbers
 
 /** The morning briefing is on the frame from 5 AM until 9 AM, local time (7.6). */
 const MORNING_FROM = 5;
@@ -93,7 +94,7 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
   // An expired sign-in keeps showing the last synced holdings, with a reconnect line.
   const schwabLink = await getSchwabLink(uid);
   const schwab = schwabStatus(schwabLink);
-  let lotsQuery = db.from("portfolio_lots").select("ticker, shares, hidden, cost_basis, account_label").eq("user_id", uid);
+  let lotsQuery = db.from("portfolio_lots").select("ticker, shares, hidden, cost_basis, account_label, market_value, last_price, day_change, day_change_pct").eq("user_id", uid);
   lotsQuery = schwab.state === "off" ? lotsQuery.is("connection_provider", null) : lotsQuery.eq("connection_provider", "schwab");
   const { data: lots } = await lotsQuery;
   const tickers = [...new Set((lots ?? []).map((l) => l.ticker as string))];
@@ -143,7 +144,18 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
     clock: clockOnly,
     month: { year, month, today: day },
     weather: now,
-    portfolio: priced.length ? { total, changePct: dayChangePct } : null,
+    portfolio:
+      schwab.state !== "off" && schwabLink?.market_value != null
+        ? {
+            total: Number(schwabLink.market_value),
+            changePct:
+              schwabLink.day_change != null && schwabLink.account_value != null && Number(schwabLink.account_value) - Number(schwabLink.day_change)
+                ? (Number(schwabLink.day_change) / (Number(schwabLink.account_value) - Number(schwabLink.day_change))) * 100
+                : 0,
+          }
+        : priced.length
+          ? { total, changePct: dayChangePct }
+          : null,
     markets: (["^GSPC", "^IXIC", "^DJI"] as const)
       .map((sym, i) => ({ name: ["S&P 500", "Nasdaq", "Dow"][i], changePct: pct(sym) }))
       .filter((m): m is { name: string; changePct: number } => m.changePct != null),
@@ -181,7 +193,11 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
 
   // ---------------------------------------------------------------- portfolio (needs priced holdings)
   const shown = priced.filter((l) => !l.hidden);
-  if (shown.length) {
+  // With Schwab connected the page shows Schwab's own numbers (user: "these do not match"): each
+  // position's market value and day change from Schwab, totals over every position like its Account
+  // Summary. No quote needed, so a symbol Finnhub/Yahoo can't price still shows.
+  const schwabRows = schwab.state !== "off" ? (lots ?? []).filter((l) => !l.hidden && l.market_value != null) : [];
+  if (shown.length || schwabRows.length) {
     // Portfolio value per day over ~1 month, using each holding's latest close on or before that day.
     const days = [...new Set(tickers.flatMap((t) => (closes.get(t) ?? []).map((c) => c.day)))].sort();
     const history = days.map((d) =>
@@ -215,11 +231,39 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
     const costed = priced.every((l) => l.cost_basis != null && Number(l.cost_basis) > 0); // same holdings as the big total
     const cost = costed ? priced.reduce((v, l) => v + Number(l.shares) * Number(l.cost_basis), 0) : 0;
     const gain = costed && cost > 0 ? { amount: total - cost, pct: ((total - cost) / cost) * 100 } : null;
+    const fromSchwab = schwabRows.length > 0;
+    if (fromSchwab) {
+      holdingsOnFrame.length = 0;
+      for (const t of [...new Set(schwabRows.map((l) => l.ticker as string))]) {
+        const mine = schwabRows.filter((l) => l.ticker === t);
+        const value = mine.reduce((v, l) => v + Number(l.market_value), 0);
+        const costed2 = mine.every((l) => l.cost_basis != null && Number(l.cost_basis) > 0);
+        holdingsOnFrame.push({
+          symbol: t,
+          name: shortName(q.get(t)?.name ?? null, t),
+          qty: mine.reduce((v, l) => v + Number(l.shares), 0),
+          value,
+          changePct: Number(mine[0].day_change_pct ?? 0),
+          dayChange: mine.reduce((v, l) => v + Number(l.day_change ?? 0), 0),
+          gain: costed2 ? value - mine.reduce((v, l) => v + Number(l.shares) * Number(l.cost_basis), 0) : null,
+          weight: 0,
+          spark: [],
+        });
+      }
+      holdingsOnFrame.sort((a, b) => b.value - a.value);
+    }
+    const sx = schwabLink;
+    const sAccount = sx?.account_value != null ? Number(sx.account_value) : null;
+    const sDay = sx?.day_change != null ? Number(sx.day_change) : null;
+    const sMv = sx?.market_value != null ? Number(sx.market_value) : null;
+    const sCost = sx?.cost_basis != null ? Number(sx.cost_basis) : null;
+    const syncedAt = sx?.last_ok_at ? new Date(sx.last_ok_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: s.timezone }) : null;
     const data: PortfolioData = {
-      asOf: asOf ? new Date(asOf).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: s.timezone }) : "—",
-      total,
-      dayChange,
-      dayChangePct,
+      asOf: fromSchwab && syncedAt ? syncedAt : asOf ? new Date(asOf).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: s.timezone }) : "—",
+      total: fromSchwab && sMv != null ? sMv : total,
+      // Schwab's day change % is of the accounts value at the start of the day.
+      dayChange: fromSchwab && sDay != null ? sDay : dayChange,
+      dayChangePct: fromSchwab && sDay != null && sAccount != null && sAccount - sDay ? (sDay / (sAccount - sDay)) * 100 : dayChangePct,
       dayLabel,
       range: "1M",
       rangeChangePct: history.length > 1 && history[0] ? ((history.at(-1)! - history[0]) / history[0]) * 100 : 0,
@@ -237,11 +281,11 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
       accountValue: schwab.state !== "off" && schwabLink?.account_value != null ? Number(schwabLink.account_value) : total,
       cash: schwab.state !== "off" && schwabLink?.cash != null ? Number(schwabLink.cash) : null,
       accounts: new Set(shown.map((l) => l.account_label ?? "")).size,
-      gain,
+      gain: fromSchwab && sMv != null && sCost ? { amount: sMv - sCost, pct: ((sMv - sCost) / Math.abs(sCost)) * 100 } : gain,
       headlines: [],
       // QA-62: say so when some holdings have no price (typo, delisted), instead of silently leaving them out.
-      note: schwab.state === "off" ? "Delayed quotes" : "Schwab · delayed quotes",
-      alert: schwabFrameNote(schwab, s.timezone) ?? (unpricedShown ? `${unpricedShown} holding${unpricedShown === 1 ? " has" : "s have"} no price: check the ticker in the app` : null),
+      note: fromSchwab ? "Schwab" : schwab.state === "off" ? "Delayed quotes" : "Schwab · delayed quotes",
+      alert: schwabFrameNote(schwab, s.timezone) ?? (unpricedShown && !fromSchwab ? `${unpricedShown} holding${unpricedShown === 1 ? " has" : "s have"} no price: check the ticker in the app` : null),
     };
     const { data: hl } = await db.from("ai_cache").select("value").eq("key", "market:headlines").maybeSingle();
     try {
@@ -253,6 +297,7 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
     // markets' levels and sub-pixel weight changes aren't on the page).
     const drawn = {
       ...data,
+      asOf: "",
       headlines: [],
       markets: [],
       holdings: data.holdings.map((h) => ({ ...h, name: "", value: Math.round(h.value), dayChange: Math.round(h.dayChange), gain: h.gain == null ? null : Math.round(h.gain), changePct: +h.changePct.toFixed(2), weight: 0, spark: [] })),
@@ -427,6 +472,7 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
   });
   const agendaDays = dayKeys.map((k, i) => ({
     label: agendaLabel(k, i),
+    bins: binsOn(k, s),
     events: spans
       .filter((x) => x.first <= k && k <= x.last)
       .filter((x) => k !== todayKey || x.e.all_day || x.endMs === null || x.endMs > nowMs) // today: drop what has ended
@@ -459,7 +505,7 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
     items.push({ page: "day", item_id: "day", hash: fingerprint({ today: day.today, next: day.next, tasks: mail?.tasks, dateKey }), build: async () => ({ type: "day", data: day }) });
   }
   const todayEvents = agendaDays[0].events.map((e) => ({ time: e.time, title: e.title }));
-  if (agendaDays.some((d) => d.events.length)) {
+  if (agendaDays.some((d) => d.events.length || d.bins.length)) {
     const data: AgendaData = { clock: clockOnly, days: agendaDays };
     // Finished events drop out of `days`, so the hash changes and the page re-renders through the day.
     items.push({ page: "agenda", item_id: "agenda", hash: fingerprint({ days: agendaDays, dateKey }), build: async () => ({ type: "agenda", data }) });

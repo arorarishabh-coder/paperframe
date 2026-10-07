@@ -105,7 +105,7 @@ export type WorldData = {
 
 export type AgendaData = {
   clock: Clock;
-  days: { label: string; events: { time: string; title: string; location: string | null }[] }[]; // "Today", "Tomorrow", "Wednesday"…
+  days: { label: string; events: { time: string; title: string; location: string | null }[]; bins?: ("trash" | "recycling")[] }[]; // "Today", "Tomorrow", "Wednesday"…; bins: collection day icons
 };
 
 export type RemindersData = {

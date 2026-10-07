@@ -146,7 +146,7 @@ export function sampleInputs(): Record<string, RenderInput> {
         clock,
         days: [
           { label: "Today", events: [{ time: "All day", title: "Ava's birthday", location: null }, { time: "9:00 AM", title: "Team standup", location: "Zoom" }, { time: "12:30 PM", title: "Lunch with Sam", location: "Cafe Lumen" }, { time: "6:00 PM", title: "Soccer practice", location: "North field" }] },
-          { label: "Tomorrow", events: [{ time: "8:15 AM", title: "Dentist", location: "Main St Dental" }] },
+          { label: "Tomorrow", events: [{ time: "8:15 AM", title: "Dentist", location: "Main St Dental" }], bins: ["trash", "recycling"] },
           { label: "Thursday, Sep 24", events: [{ time: "All day", title: "School holiday", location: null }, { time: "7:00 PM", title: "Book club", location: null }] },
           { label: "Saturday, Sep 26", events: [{ time: "10:00 AM", title: "Farmers market", location: null }] },
         ],

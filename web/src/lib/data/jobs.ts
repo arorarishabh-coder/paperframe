@@ -9,7 +9,7 @@ import { CALENDAR_EVERY_MIN, refreshCalendars } from "./calendar";
 import { MAIL_EVERY_MIN, refreshMailTasks } from "./mail-tasks";
 import { refreshQuotes } from "./markets";
 import { refreshNews } from "./news";
-import { refreshSchwab, SCHWAB_EVERY_MIN } from "./schwab";
+import { refreshSchwab, SCHWAB_EVERY_MIN, SCHWAB_MARKET_EVERY_MIN } from "./schwab";
 import { refreshAllWeather } from "./weather";
 
 export type JobName = "weather" | "schwab" | "quotes" | "news" | "captions" | "commute" | "calendar" | "mail" | "render";
@@ -170,8 +170,12 @@ export async function tick(force: JobName[] = [], scope: Scope = {}) {
       switch (job) {
         case "weather":
           return minutesSince(last?.last_run_at) >= 10;
-        case "schwab":
-          return minutesSince(last?.last_run_at) >= SCHWAB_EVERY_MIN - 1;
+        case "schwab": {
+          // Every 15 min while US markets are open (9:30–4:30 ET weekdays), hourly otherwise.
+          const ny = nyNow();
+          const open = ny.weekday && ny.minutes >= 9 * 60 + 30 && ny.minutes <= 16 * 60 + 30;
+          return minutesSince(last?.last_run_at) >= (open ? SCHWAB_MARKET_EVERY_MIN : SCHWAB_EVERY_MIN) - 1;
+        }
         case "quotes":
           return quotesDue(last);
         case "news":
