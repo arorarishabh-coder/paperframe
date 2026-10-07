@@ -107,8 +107,13 @@ export function sampleInputs(): Record<string, RenderInput> {
           [
             ["AAPL", "Apple", 48210, 0.8], ["VOO", "S&P 500 ETF", 62904, 0.6], ["NVDA", "Nvidia", 41377, 2.9], ["BRK.B", "Berkshire", 18650, -0.2],
             ["MSFT", "Microsoft", 33812, 1.1], ["AMZN", "Amazon", 21406, 1.4], ["GOOGL", "Alphabet", 19988, 0.9], ["TSLA", "Tesla", 9142, -1.7],
+            ["COST", "Costco", 4210, 0.3], ["JPM", "JPMorgan Chase", 2950, -0.4], ["SCHD", "Schwab US Dividend", 1340, 0.2], ["KO", "Coca-Cola", 523, 0.1],
           ] as const
-        ).map(([symbol, name, value, changePct]) => ({ symbol, name, value, changePct })),
+          ).map(([symbol, name, value, changePct], i) => ({ symbol, name, value, changePct, weight: value / 284512 /* the other ~7%: hidden holdings */, spark: wave(22, value, value * 0.04, i * 0.9, changePct > 0 ? 0.6 : -0.6) })),
+        holdingsCount: 12,
+        accounts: 3,
+        gain: { amount: 41210, pct: 16.9 },
+        alert: null,
       },
     },
     morning: {
@@ -259,7 +264,13 @@ export function stressInputs(): Record<string, RenderInput> {
         dayChange: -234567,
         dayChangePct: -1.87,
         history: [portfolio.data.total],
-        holdings: portfolio.data.holdings.map((h, i) => (i === 6 ? { ...h, name: "Alphabet Inc. Class A Common Stock", value: 1234567 } : h)),
+        holdings: [
+          ...portfolio.data.holdings.map((h, i) => (i === 6 ? { ...h, name: "Alphabet Inc. Class A Common Stock", value: 1234567 } : h)),
+          ...["V", "MA", "PG", "XOM", "BRK.A", "WWWWW"].map((t, i) => ({ symbol: t, name: "Wide Wordy Name", value: 9876543 - i, changePct: -12.3, weight: 0.13, spark: [] })),
+        ],
+        holdingsCount: 18,
+        alert: "Schwab sign-in expired · reconnect in the app",
+        gain: { amount: -1234567, pct: -9.1 },
       },
     },
     "stress-news-empty": { type: "news", data: { ...news.data, stories: [] } },

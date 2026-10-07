@@ -19,7 +19,7 @@ import { describeWeather } from "@/render/weather-codes";
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r19"; // r19: weather cat
+const RENDER_VERSION = "r20"; // r20: portfolio redesign (at a glance)
 
 /** The morning briefing is on the frame from 5 AM until 9 AM, local time (7.6). */
 const MORNING_FROM = 5;
@@ -55,8 +55,7 @@ const shortName = (n: string | null, fallback: string) =>
   (n ?? fallback)
     .replace(/,?\s+(Inc\.?|Incorporated|Corporation|Corp\.?|Co\.?|Ltd\.?|plc|Holdings|Company|Class [A-Z]|New)\b\.?/gi, "")
     .replace(/\s+ETF$/i, " ETF")
-    .trim()
-    .slice(0, 22);
+    .trim(); // no slicing: the page drops whole words that don't fit, never cuts one
 
 /** Feed images: allow-listed news CDNs only, images only, at most 8 MB (QA-70). */
 async function download(url: string): Promise<Buffer | undefined> {
@@ -82,7 +81,7 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
   // While Schwab is connected its holdings replace the manual ones (kept for when it's disconnected).
   // An expired sign-in keeps showing the last synced holdings, with a reconnect line.
   const schwab = schwabStatus(await getSchwabLink(uid));
-  let lotsQuery = db.from("portfolio_lots").select("ticker, shares, hidden").eq("user_id", uid);
+  let lotsQuery = db.from("portfolio_lots").select("ticker, shares, hidden, cost_basis, account_label").eq("user_id", uid);
   lotsQuery = schwab.state === "off" ? lotsQuery.is("connection_provider", null) : lotsQuery.eq("connection_provider", "schwab");
   const { data: lots } = await lotsQuery;
   const tickers = [...new Set((lots ?? []).map((l) => l.ticker as string))];
@@ -120,7 +119,6 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
   const nyToday = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
   const lastSession = tickers.map((t) => (closes.get(t) ?? []).at(-1)?.day).filter(Boolean).sort().at(-1);
   const dayLabel = !lastSession || lastSession === nyToday ? "today" : new Date(`${lastSession}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
-  const unpriced = new Set((lots ?? []).filter((l) => q.get(l.ticker)?.last == null).map((l) => l.ticker)).size;
   const pct = (sym: string) => {
     const r = q.get(sym);
     return r?.last != null && r.prev_close ? ((Number(r.last) - Number(r.prev_close)) / Number(r.prev_close)) * 100 : null;
@@ -186,6 +184,21 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
     const fmtLevel = (sym: string, v: number) =>
       sym === "^TNX" ? `${v.toFixed(2)}%` : v.toLocaleString("en-US", { maximumFractionDigits: v >= 1000 ? 0 : 2 });
     const asOf = (quotes ?? []).map((r) => r.as_of).filter(Boolean).sort().at(-1);
+    // Every shown holding (one row per ticker across accounts), its share of the shown total, and its month.
+    const unpricedShown = new Set((lots ?? []).filter((l) => !l.hidden && q.get(l.ticker)?.last == null).map((l) => l.ticker)).size;
+    const holdingsOnFrame = [...new Set(shown.map((l) => l.ticker as string))]
+      .map((t) => {
+        const value = shown.filter((l) => l.ticker === t).reduce((v, l) => v + valueOf(l), 0);
+        // Weight = share of the big total (hidden holdings count there too; the strip shows them as "Hidden").
+        // The sparkline ends at the current price, so it agrees with today's arrow during market hours.
+        const series = (closes.get(t) ?? []).slice(-21).map((c) => c.close);
+        return { symbol: t, name: shortName(q.get(t)!.name, t), value, changePct: pct(t) ?? 0, weight: total ? value / total : 0, spark: series.length ? [...series, Number(q.get(t)!.last)] : [] };
+      })
+      .sort((a, b) => b.value - a.value);
+    // Gain on cost: only when every shown holding has an average cost (a partial number would mislead).
+    const costed = priced.every((l) => l.cost_basis != null && Number(l.cost_basis) > 0); // same holdings as the big total
+    const cost = costed ? priced.reduce((v, l) => v + Number(l.shares) * Number(l.cost_basis), 0) : 0;
+    const gain = costed && cost > 0 ? { amount: total - cost, pct: ((total - cost) / cost) * 100 } : null;
     const data: PortfolioData = {
       asOf: asOf ? new Date(asOf).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: s.timezone }) : "—",
       total,
@@ -203,15 +216,14 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
         const change = i.symbol === "^TNX" ? `${last - prev >= 0 ? "+" : "−"}${Math.abs(last - prev).toFixed(2)}` : `${last >= prev ? "+" : "−"}${Math.abs(((last - prev) / prev) * 100).toFixed(2)}%`;
         return { name: i.name, value: fmtLevel(i.symbol, last), change, up: last >= prev, spark: (closes.get(i.symbol) ?? []).slice(-24).map((c) => c.close) };
       }),
-      holdings: [...new Set(shown.map((l) => l.ticker as string))]
-        .map((t) => ({ symbol: t, name: shortName(q.get(t)!.name, t), value: shown.filter((l) => l.ticker === t).reduce((v, l) => v + valueOf(l), 0), changePct: pct(t) ?? 0 }))
-        .sort((a, b) => b.value - a.value)
-        .slice(0, 8),
+      holdings: holdingsOnFrame,
+      holdingsCount: holdingsOnFrame.length,
+      accounts: new Set(shown.map((l) => l.account_label ?? "")).size,
+      gain,
       headlines: [],
       // QA-62: say so when some holdings have no price (typo, delisted), instead of silently leaving them out.
-      note:
-        schwabFrameNote(schwab, s.timezone) ??
-        (unpriced ? `${unpriced} holding${unpriced === 1 ? "" : "s"} without a price · delayed quotes` : schwab.state === "off" ? "Delayed quotes · Finnhub & Yahoo" : "Holdings from Schwab · delayed quotes"),
+      note: schwab.state === "off" ? "Delayed quotes" : "Schwab · delayed quotes",
+      alert: schwabFrameNote(schwab, s.timezone) ?? (unpricedShown ? `${unpricedShown} holding${unpricedShown === 1 ? " has" : "s have"} no price: check the ticker in the app` : null),
     };
     const { data: hl } = await db.from("ai_cache").select("value").eq("key", "market:headlines").maybeSingle();
     try {
@@ -219,7 +231,16 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
     } catch {
       data.headlines = [];
     }
-    items.push({ page: "portfolio", item_id: "portfolio", hash: fingerprint({ ...data, dateKey }), build: async () => ({ type: "portfolio", data }) });
+    // Fingerprint only what the page draws: every redraw is an e-ink refresh (headlines, the other
+    // markets' levels and sub-pixel weight changes aren't on the page).
+    const drawn = {
+      ...data,
+      headlines: [],
+      markets: data.markets.slice(0, 3).map((m) => [m.name, m.change, m.up]),
+      holdings: data.holdings.map((h) => ({ ...h, weight: Math.round(h.weight * 1000), spark: h.spark.map((v) => +v.toPrecision(4)) })),
+      history: data.history.map((v) => Math.round(v)),
+    };
+    items.push({ page: "portfolio", item_id: "portfolio", hash: fingerprint({ ...drawn, dateKey }), build: async () => ({ type: "portfolio", data }) });
   }
 
   // ---------------------------------------------------------------- news (3 stories per screen)

@@ -52,9 +52,14 @@ export type PortfolioData = {
   history: number[]; // portfolio value over the range
   historyLabels: string[]; // 4 evenly spaced dates
   markets: { name: string; value: string; change: string; up: boolean; spark: number[] }[]; // 6
-  holdings: { symbol: string; name: string; value: number; changePct: number }[]; // 8
-  headlines: string[]; // up to 2 market headlines (PRD §7)
-  note: string; // data provenance, e.g. "Closing prices · Finnhub" — written by the quotes job
+  /** Every holding shown on the frame, largest first; the page fits as many as it can (the rest: "+N more"). */
+  holdings: { symbol: string; name: string; value: number; changePct: number; weight: number; spark: number[] }[];
+  holdingsCount: number;
+  accounts: number; // distinct accounts (manual holdings without one count as one)
+  gain: { amount: number; pct: number } | null; // vs. average cost, only when every holding has a cost
+  headlines: string[]; // up to 2 market headlines (PRD §7); not drawn since the 2026-10-06 redesign
+  note: string; // data provenance, e.g. "Delayed quotes"
+  alert: string | null; // needs the owner: a Schwab reconnect, holdings without a price
 };
 
 export type MorningData = {

@@ -199,3 +199,8 @@
 - Tests: rls-check 158/158 (8 new), e2e `schwab.mjs` 29/29 (mock Schwab: round trip, encryption, positions → holdings, options/cash skipped, account numbers never stored, hide survives resync, sold removed, expired sign-in on frame + app, reconnect, forged callback, disconnect), portnews 19/19, connect 26/28: the 2 failures are the email → tasks AI step: **Anthropic credit balance too low** (API error), not code.
 - Frame note rendered and checked (fits beside "Updated …").
 
+## 2026-10-06: frame Portfolio page redesign (r20)
+- User asked for "a very beautiful view of my entire portfolio at a glance including the stocks that I own" (picked: the frame page). New layout: total + today + gain on cost, month chart, allocation strip, every holding with a sparkline, markets line. Column widths sized to the data; names drop whole words, never cut.
+- QA (general-purpose reviewer as prd-qa): no P0/P1. Fixed P2: hidden holdings now a "Hidden" share in the strip (weights are shares of the big total), fingerprint only what's drawn; P3: no flat line without history, tiny-holdings strip names the top 5, shortName no longer slices, sparkline ends at the current price. Left: ▲ on a 0.00% change (shared component), 600-weight ticker/alert (matches other pages).
+- Tests: render samples + stress inspected (and zoomed), portnews 19/19, schwab 31/31, frame 26/26. **Not deployed:** waiting for the user's OK to put it on the frame.
+
