@@ -53,8 +53,21 @@ export type PortfolioData = {
   historyLabels: string[]; // 4 evenly spaced dates
   markets: { name: string; value: string; change: string; up: boolean; spark: number[] }[]; // 6
   /** Every holding shown on the frame, largest first; the page fits as many as it can (the rest: "+N more"). */
-  holdings: { symbol: string; name: string; value: number; changePct: number; weight: number; spark: number[] }[];
+  holdings: {
+    symbol: string;
+    name: string; // not drawn since the user asked for tickers only (2026-10-06)
+    qty: number; // shares across accounts
+    value: number; // market value
+    changePct: number;
+    dayChange: number; // $ today
+    gain: number | null; // $ vs. average cost; null when a lot has no cost
+    weight: number;
+    spark: number[];
+  }[];
   holdingsCount: number;
+  page?: { index: number; count: number }; // positions continue over several pages ("1 of 2")
+  accountValue: number; // Schwab's "Total accounts value" (positions + cash); the holdings total without Schwab
+  cash: number | null; // "Total cash & cash investments" (negative on margin); null without Schwab
   accounts: number; // distinct accounts (manual holdings without one count as one)
   gain: { amount: number; pct: number } | null; // vs. average cost, only when every holding has a cost
   headlines: string[]; // up to 2 market headlines (PRD §7); not drawn since the 2026-10-06 redesign

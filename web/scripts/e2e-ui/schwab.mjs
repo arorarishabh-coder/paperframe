@@ -59,11 +59,12 @@ const accounts = () => [
         ...(soldZZB ? [] : [pos("ZZB", "COLLECTIVE_INVESTMENT", 4, 50)]),
         pos("ZZA  261218C00100000", "OPTION", 1, 3.2), // an option: left out
         pos("ZZMMF", "CASH_EQUIVALENT", 500, 1), // cash sweep: left out
+        { longQuantity: 0, shortQuantity: 10, averagePrice: 61.6, marketValue: -760.5, instrument: { symbol: "ZZS", assetType: "EQUITY" } }, // a short: counted, negative
       ],
-      currentBalances: { liquidationValue: 99999 },
+      currentBalances: { liquidationValue: 99999, cashBalance: -1500.25, moneyMarketFund: 500 },
     },
   },
-  { securitiesAccount: { type: "CASH", accountNumber: "87654321", positions: [pos("ZZA", "EQUITY", 2, 90), pos("ZZC/B", "EQUITY", 3, 20)] } },
+  { securitiesAccount: { type: "CASH", accountNumber: "87654321", currentBalances: { liquidationValue: 1000, cashBalance: 250 }, positions: [pos("ZZA", "EQUITY", 2, 90), pos("ZZC/B", "EQUITY", 3, 20)] } },
 ];
 const mock = http.createServer(async (rq, rs) => {
   const url = new URL(rq.url, `http://127.0.0.1:${MOCK_PORT}`);
@@ -163,11 +164,13 @@ try {
   const synced = lots.filter((l) => l.connection_provider === "schwab");
   check(
     "positions became holdings: per account, options + cash left out, BRK-style '/' symbols fixed",
-    synced.length === 4 && synced.some((l) => l.ticker === "ZZC.B") && !synced.some((l) => /ZZMMF| /.test(l.ticker)) && synced.filter((l) => l.ticker === "ZZA").length === 2,
+    synced.length === 5 && synced.some((l) => l.ticker === "ZZS" && Number(l.shares) === -10) && synced.some((l) => l.ticker === "ZZC.B") && !synced.some((l) => /ZZMMF| /.test(l.ticker)) && synced.filter((l) => l.ticker === "ZZA").length === 2,
     JSON.stringify(synced.map((l) => `${l.ticker}@${l.account_label}`)),
   );
   check("average cost per share kept", synced.find((l) => l.ticker === "ZZA" && l.account_label.endsWith("678"))?.cost_basis == 101.5);
   check("account numbers never stored (only the last 3 digits)", synced.every((l) => /^Schwab ··\d{3}$/.test(l.account_label)) && !JSON.stringify(lots).includes("12345678"), JSON.stringify(synced.map((l) => l.account_label)));
+  const { data: bal } = await admin.from("oauth_links").select("account_value, cash").eq("user_id", owner.id).eq("provider", "schwab").single();
+  check("account summary stored: accounts value and cash & cash investments, summed over accounts", Number(bal.account_value) === 100999 && Number(bal.cash) === -750.25, JSON.stringify(bal));
   check("the manual holding is kept", lots.some((l) => l.ticker === "ZZMAN" && l.connection_provider === null));
   check("nothing but sign-in + reading accounts was called (no orders)", seen.orders === 0 && seen.badAuth === 0);
 
@@ -178,7 +181,7 @@ try {
   check("synced rows have Hide but no Edit/Delete", (await zza.getByRole("button", { name: "Hide" }).count()) === 1 && (await zza.getByRole("button", { name: /Edit|Delete/ }).count()) === 0);
   check("manual row says it's off the frame", /not on the frame while Schwab is connected/.test(await holdings.getByRole("row", { name: /ZZMAN/ }).innerText()));
   const total = await p.locator("text=/\\$[0-9,]+/").first().innerText();
-  check("summary counts only Schwab holdings (10+2)×110 + 4×52 + 3×21", total.includes("1,591"), total);
+  check("summary counts only Schwab holdings (10+2)×110 + 4×52 + 3×21 (ZZS has no quote)", total.includes("1,591"), total);
   check("card shows when to reconnect", /reconnect in 7 days/.test(await card.innerText()), await card.innerText());
   await p.screenshot({ path: SHOTS + "schwab-connected.png", fullPage: true });
   await ctx.close();
@@ -274,8 +277,8 @@ try {
     }
     await admin.auth.admin.deleteUser(id).catch(() => {});
   }
-  await admin.from("quotes").delete().in("ticker", ["ZZA", "ZZB", "ZZC.B", "ZZMAN"]);
-  await admin.from("quote_history").delete().in("ticker", ["ZZA", "ZZB", "ZZC.B", "ZZMAN"]);
+  await admin.from("quotes").delete().in("ticker", ["ZZA", "ZZB", "ZZC.B", "ZZMAN", "ZZS"]);
+  await admin.from("quote_history").delete().in("ticker", ["ZZA", "ZZB", "ZZC.B", "ZZMAN", "ZZS"]);
   await admin.from("allowed_emails").delete().in("email", emails);
   await admin.from("rate_events").delete().or(["key.like.register:%", ...users.flatMap((u) => [`key.eq.claim:${u}`, `key.eq.connect:${u}`, `key.eq.schwab-sync:${u}`])].join(","));
   console.log(`\n${pass} passed, ${fail} failed · cleaned up ${users.length} test account, its Schwab link, holdings, fake quotes and renders`);

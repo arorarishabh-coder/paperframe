@@ -14,6 +14,7 @@ import { safeFetch } from "./safe-fetch";
 import { ensurePanel } from "./photo-panel";
 import { getSchwabLink, schwabFrameNote, schwabStatus } from "./schwab";
 import { describeWeather } from "@/render/weather-codes";
+import { PORTFOLIO_ROWS } from "@/render/pages/portfolio";
 
 /**
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
@@ -51,10 +52,20 @@ export function clockFor(timeZone: string, at = new Date()): Clock & { year: num
 }
 
 const fingerprint = (v: unknown) => createHash("sha1").update(RENDER_VERSION + JSON.stringify(v)).digest("hex");
+// Fund companies: "Roundhill Memory ETF" says more as "Memory ETF" (two Roundhill funds read the same).
+const ISSUERS = /^(iShares|Vanguard|SPDR|Invesco|Schwab|Roundhill|Global X|ARK|Direxion|ProShares|Fidelity|First Trust|VanEck|WisdomTree|Amplify|Defiance|Franklin|JPMorgan|Janus Henderson|Pacer|Simplify|Xtrackers|Avantis|Dimensional|GraniteShares|Grayscale|YieldMax|Tidal|Sprott|Range|Themes)\s+/i;
 const shortName = (n: string | null, fallback: string) =>
   (n ?? fallback)
+    .replace(/[®™©]/g, "")
+    .replace(/\s+Index(?=\s+(Fund|ETF)\b)/gi, "") // "S&P 500 Index Fund" → "S&P 500 Fund"
+    .replace(/\b(ETF|Fund)\b.*$/i, "$1") // "… ETF Trust", "… Fund Investor Shares"
+    .replace(ISSUERS, (m: string, _issuer: string, _at: number, str: string) =>
+      // Only for funds, and only when something besides "ETF" is left: "Roundhill Memory ETF" → "Memory ETF".
+      /\b(ETF|Fund)$/i.test(str.trim()) && str.slice(m.length).trim().split(/\s+/).length > 1 ? "" : m,
+    )
     .replace(/,?\s+(Inc\.?|Incorporated|Corporation|Corp\.?|Co\.?|Ltd\.?|plc|Holdings|Company|Class [A-Z]|New)\b\.?/gi, "")
     .replace(/\s+ETF$/i, " ETF")
+    .replace(/\s*&$/, "") // "JPMorgan Chase & Co." → "JPMorgan Chase"
     .trim(); // no slicing: the page drops whole words that don't fit, never cuts one
 
 /** Feed images: allow-listed news CDNs only, images only, at most 8 MB (QA-70). */
@@ -80,7 +91,8 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
 
   // While Schwab is connected its holdings replace the manual ones (kept for when it's disconnected).
   // An expired sign-in keeps showing the last synced holdings, with a reconnect line.
-  const schwab = schwabStatus(await getSchwabLink(uid));
+  const schwabLink = await getSchwabLink(uid);
+  const schwab = schwabStatus(schwabLink);
   let lotsQuery = db.from("portfolio_lots").select("ticker, shares, hidden, cost_basis, account_label").eq("user_id", uid);
   lotsQuery = schwab.state === "off" ? lotsQuery.is("connection_provider", null) : lotsQuery.eq("connection_provider", "schwab");
   const { data: lots } = await lotsQuery;
@@ -188,11 +200,15 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
     const unpricedShown = new Set((lots ?? []).filter((l) => !l.hidden && q.get(l.ticker)?.last == null).map((l) => l.ticker)).size;
     const holdingsOnFrame = [...new Set(shown.map((l) => l.ticker as string))]
       .map((t) => {
-        const value = shown.filter((l) => l.ticker === t).reduce((v, l) => v + valueOf(l), 0);
+        const mine = shown.filter((l) => l.ticker === t);
+        const value = mine.reduce((v, l) => v + valueOf(l), 0);
+        const r = q.get(t)!;
+        const dayChange = mine.reduce((v, l) => v + Number(l.shares) * (Number(r.last) - Number(r.prev_close ?? r.last)), 0);
+        const gain = mine.every((l) => l.cost_basis != null && Number(l.cost_basis) > 0) ? value - mine.reduce((v, l) => v + Number(l.shares) * Number(l.cost_basis), 0) : null;
         // Weight = share of the big total (hidden holdings count there too; the strip shows them as "Hidden").
         // The sparkline ends at the current price, so it agrees with today's arrow during market hours.
         const series = (closes.get(t) ?? []).slice(-21).map((c) => c.close);
-        return { symbol: t, name: shortName(q.get(t)!.name, t), value, changePct: pct(t) ?? 0, weight: total ? value / total : 0, spark: series.length ? [...series, Number(q.get(t)!.last)] : [] };
+        return { symbol: t, name: shortName(r.name, t), qty: mine.reduce((v, l) => v + Number(l.shares), 0), value, changePct: pct(t) ?? 0, dayChange, gain, weight: total ? value / total : 0, spark: series.length ? [...series, Number(r.last)] : [] };
       })
       .sort((a, b) => b.value - a.value);
     // Gain on cost: only when every shown holding has an average cost (a partial number would mislead).
@@ -218,6 +234,8 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
       }),
       holdings: holdingsOnFrame,
       holdingsCount: holdingsOnFrame.length,
+      accountValue: schwab.state !== "off" && schwabLink?.account_value != null ? Number(schwabLink.account_value) : total,
+      cash: schwab.state !== "off" && schwabLink?.cash != null ? Number(schwabLink.cash) : null,
       accounts: new Set(shown.map((l) => l.account_label ?? "")).size,
       gain,
       headlines: [],
@@ -236,11 +254,20 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
     const drawn = {
       ...data,
       headlines: [],
-      markets: data.markets.slice(0, 3).map((m) => [m.name, m.change, m.up]),
-      holdings: data.holdings.map((h) => ({ ...h, weight: Math.round(h.weight * 1000), spark: h.spark.map((v) => +v.toPrecision(4)) })),
-      history: data.history.map((v) => Math.round(v)),
+      markets: [],
+      holdings: data.holdings.map((h) => ({ ...h, name: "", value: Math.round(h.value), dayChange: Math.round(h.dayChange), gain: h.gain == null ? null : Math.round(h.gain), changePct: +h.changePct.toFixed(2), weight: 0, spark: [] })),
+      history: [],
+      historyLabels: [],
+      rangeChangePct: 0,
     };
-    items.push({ page: "portfolio", item_id: "portfolio", hash: fingerprint({ ...drawn, dateKey }), build: async () => ({ type: "portfolio", data }) });
+    // Every position, PORTFOLIO_ROWS per page; the frame cycles through the pages (user ask 2026-10-06).
+    // The first page keeps the id "portfolio" (push / preview), the rest are "portfolio-2", "portfolio-3"…
+    const pages = Math.max(1, Math.ceil(data.holdings.length / PORTFOLIO_ROWS));
+    for (let i = 0; i < pages; i++) {
+      const pageData: PortfolioData = { ...data, holdings: data.holdings.slice(i * PORTFOLIO_ROWS, (i + 1) * PORTFOLIO_ROWS), page: { index: i + 1, count: pages } };
+      const pageDrawn = { ...drawn, holdings: drawn.holdings.slice(i * PORTFOLIO_ROWS, (i + 1) * PORTFOLIO_ROWS), page: pageData.page };
+      items.push({ page: "portfolio", item_id: i ? `portfolio-${i + 1}` : "portfolio", hash: fingerprint({ ...pageDrawn, dateKey }), build: async () => ({ type: "portfolio", data: pageData }) });
+    }
   }
 
   // ---------------------------------------------------------------- news (3 stories per screen)
