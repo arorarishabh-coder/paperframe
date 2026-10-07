@@ -193,3 +193,9 @@
 - **Open:** if the router omits RSNXE every time, only a router change fixes it (WPA2-only 2.4 GHz or firmware). Install 0.2.2 via the SD repair kit after the user approves.
 - **Resolved (2026-10-06):** the router is a Frontier eero (Wi-Fi 7) with WPA3 on; the user turned WPA3 off in the eero app (Settings → Network settings). Rishabh now shows WPA2 and the frame joined: one RSNXE failure at 23:25:11, then netd's rejoin connected at 23:26:18 (Pi time). That proves the 0.2.2 rejoin works on the real device. Running 0.2.2, power save off, clock synced, syncing with the server. Repair kit removed from the card. The setup hotspot "password incorrect" on the phone is still open (the 40-min report wasn't collected); on-glass hotspot test pending.
 
+## 2026-10-06: 7.5 Charles Schwab holdings
+- User created the Schwab developer app (Accounts and Trading Production), keys in `.env.local`, copied to Vercel (sensitive). App approval at Schwab still pending at build time.
+- Built: migration 0031, `lib/data/schwab.ts`, connect routes, `schwab` job, Portfolio "Charles Schwab" card (connect / refresh / reconnect / disconnect, 7-day reminder), synced rows Hide-only, frame reconnect note, privacy section.
+- Tests: rls-check 158/158 (8 new), e2e `schwab.mjs` 29/29 (mock Schwab: round trip, encryption, positions → holdings, options/cash skipped, account numbers never stored, hide survives resync, sold removed, expired sign-in on frame + app, reconnect, forged callback, disconnect), portnews 19/19, connect 26/28: the 2 failures are the email → tasks AI step: **Anthropic credit balance too low** (API error), not code.
+- Frame note rendered and checked (fits beside "Updated …").
+

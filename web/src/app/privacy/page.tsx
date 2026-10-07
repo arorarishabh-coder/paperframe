@@ -69,6 +69,15 @@ export default function Privacy() {
           </p>
         </Section>
 
+        <Section title="Charles Schwab">
+          <p>
+            If you choose <em>Connect Schwab</em>, Paperframe asks Schwab for read-only access to your accounts. About every hour we read your positions (symbol, number of
+            shares, average cost) and save them as your portfolio holdings, labelled with only the last three digits of the account number. We don&apos;t store full account
+            numbers or balances, and we never place trades or move money. Schwab&apos;s sign-in token is stored encrypted and expires after 7 days; <em>Disconnect</em> deletes
+            it and the synced holdings.
+          </p>
+        </Section>
+
         <Section title="Services that process data for us">
           <ul>
             <li>

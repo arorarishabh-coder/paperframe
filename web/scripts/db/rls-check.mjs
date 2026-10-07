@@ -86,6 +86,16 @@ await check("A cannot pin B's photo", A, "update settings set pinned_photo_id=$1
 await check("caption history can't reference B's photo", A, "insert into caption_history (user_id, caption_id, photo_id, caption) values ($1,'c9',$2,'x')", "error:23503", [A, PB]);
 await check("B cannot read A's holdings", B, "select * from portfolio_lots", "rows:0");
 await check("B cannot change A's holdings", B, "update portfolio_lots set shares=1", "ok:0");
+console.log("-- Schwab-synced holdings (0031): only hide/show from the app");
+const SL = (await c.query("insert into portfolio_lots (user_id, ticker, shares, account_label, connection_provider) values ($1,'ZZ-SCH',5,'Schwab ··123','schwab') returning id", [A])).rows[0].id;
+await check("A can hide a synced holding", A, "update portfolio_lots set hidden=true where id=$1", "ok:1", [SL]);
+await check("A cannot change a synced holding's shares", A, "update portfolio_lots set shares=99 where id=$1", (g) => g.startsWith("error:P0001"), [SL]);
+await check("A cannot delete a synced holding", A, "delete from portfolio_lots where id=$1", "ok:0", [SL]);
+await check("A cannot add a synced holding", A, "insert into portfolio_lots (user_id, ticker, shares, connection_provider) values ($1,'X',1,'schwab')", (g) => g.startsWith("error:42501"), [A]);
+await check("A cannot turn a manual holding into a synced one", A, "update portfolio_lots set connection_provider='schwab' where ticker='ZZ-RLS'", (g) => g.startsWith("error:P0001"));
+await check("A can still edit a manual holding", A, "update portfolio_lots set shares=11 where ticker='ZZ-RLS'", "ok:1");
+await check("B cannot hide A's synced holding", B, "update portfolio_lots set hidden=false where id=$1", "ok:0", [SL]);
+await check("user cannot plant a Schwab connection", A, "insert into oauth_links (user_id, provider, account_email, refresh_token_enc) values ($1, 'schwab', 'x', 'v1.a.b.c')", "error:42501", [A]);
 await check("B cannot read A's news prefs", B, "select * from news_prefs", "rows:0");
 await check("B cannot read A's caption history", B, "select * from caption_history", "rows:0");
 await check("B cannot read A's rendered pages", B, "select * from rendered_pages", "rows:0");

@@ -43,7 +43,7 @@ export const apiBase = (p: Provider) => CONFIG[p].api;
 
 export class ReconnectError extends Error {} // the connection is gone (revoked, expired): connect again
 
-function tokenKey(): Buffer | null {
+export function tokenKey(): Buffer | null {
   const k = process.env.CALENDAR_TOKEN_KEY ? Buffer.from(process.env.CALENDAR_TOKEN_KEY, "base64") : null;
   return k && k.length === 32 ? k : null;
 }

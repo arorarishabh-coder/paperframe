@@ -12,6 +12,7 @@ import { INDICES } from "./markets";
 import { isUsable, loadSnapshot, nowFrom, weatherDataFrom, type Units } from "./weather";
 import { safeFetch } from "./safe-fetch";
 import { ensurePanel } from "./photo-panel";
+import { getSchwabLink, schwabFrameNote, schwabStatus } from "./schwab";
 import { describeWeather } from "@/render/weather-codes";
 
 /**
@@ -78,7 +79,12 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
   // What the Home/Photo pages actually draw: whole degrees and an icon, not raw floats (QA-63).
   const drawnNow = now ? { t: Math.round(now.temp), hi: Math.round(now.hi), lo: Math.round(now.lo), icon: describeWeather(now.code, now.isDay).icon, u: now.unit } : null;
 
-  const { data: lots } = await db.from("portfolio_lots").select("ticker, shares, hidden").eq("user_id", uid);
+  // While Schwab is connected its holdings replace the manual ones (kept for when it's disconnected).
+  // An expired sign-in keeps showing the last synced holdings, with a reconnect line.
+  const schwab = schwabStatus(await getSchwabLink(uid));
+  let lotsQuery = db.from("portfolio_lots").select("ticker, shares, hidden").eq("user_id", uid);
+  lotsQuery = schwab.state === "off" ? lotsQuery.is("connection_provider", null) : lotsQuery.eq("connection_provider", "schwab");
+  const { data: lots } = await lotsQuery;
   const tickers = [...new Set((lots ?? []).map((l) => l.ticker as string))];
   const symbols = [...tickers, ...INDICES.map((i) => i.symbol)];
   const { data: quotes } = await db.from("quotes").select("ticker, name, last, prev_close, as_of").in("ticker", symbols);
@@ -203,7 +209,9 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
         .slice(0, 8),
       headlines: [],
       // QA-62: say so when some holdings have no price (typo, delisted), instead of silently leaving them out.
-      note: unpriced ? `${unpriced} holding${unpriced === 1 ? "" : "s"} without a price · delayed quotes` : "Delayed quotes · Finnhub & Yahoo",
+      note:
+        schwabFrameNote(schwab, s.timezone) ??
+        (unpriced ? `${unpriced} holding${unpriced === 1 ? "" : "s"} without a price · delayed quotes` : schwab.state === "off" ? "Delayed quotes · Finnhub & Yahoo" : "Holdings from Schwab · delayed quotes"),
     };
     const { data: hl } = await db.from("ai_cache").select("value").eq("key", "market:headlines").maybeSingle();
     try {

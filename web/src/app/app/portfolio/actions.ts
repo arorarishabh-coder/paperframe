@@ -3,6 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { attempt, requireUser, UserError } from "@/lib/auth";
 import { queueRender } from "@/lib/data/queue-render";
+import { refreshQuotes } from "@/lib/data/markets";
+import { ReconnectError } from "@/lib/data/oauth";
+import { disconnectSchwab, getSchwabLink, schwabStatus, syncSchwab } from "@/lib/data/schwab";
+import { allow } from "@/lib/device/rate-limit";
 
 export type LotInput = { ticker: string; shares: string; cost_basis: string; account_label: string };
 
@@ -41,7 +45,7 @@ export async function updateLot(id: string, input: LotInput) {
     checkId(id);
     const lot = parse(input);
     const { supabase, user } = await requireUser();
-    const { data, error } = await supabase.from("portfolio_lots").update(lot).eq("id", id).select("id");
+    const { data, error } = await supabase.from("portfolio_lots").update(lot).eq("id", id).is("connection_provider", null).select("id");
     if (error || !data?.length) throw new UserError("Couldn't update that holding.");
     queueRender(user.id);
     revalidatePath("/app/portfolio");
@@ -64,8 +68,38 @@ export async function deleteLot(id: string) {
   return attempt(async () => {
     checkId(id);
     const { supabase, user } = await requireUser();
-    const { error } = await supabase.from("portfolio_lots").delete().eq("id", id);
-    if (error) throw new UserError("Couldn't delete that holding.");
+    const { data, error } = await supabase.from("portfolio_lots").delete().eq("id", id).is("connection_provider", null).select("id");
+    if (error || !data?.length) throw new UserError("Couldn't delete that holding.");
+    queueRender(user.id);
+    revalidatePath("/app/portfolio");
+  });
+}
+
+/** Pull Schwab holdings now (also refreshes their prices). */
+export async function refreshSchwabNow() {
+  return attempt(async () => {
+    const { user } = await requireUser();
+    if (!(await allow(`schwab-sync:${user.id}`, 6, 3600))) throw new UserError("Please wait a few minutes before refreshing again.");
+    const link = await getSchwabLink(user.id);
+    if (!link) throw new UserError("Schwab isn't connected.");
+    if (schwabStatus(link).state === "expired") throw new UserError("Your Schwab sign-in expired. Reconnect Schwab.");
+    try {
+      const r = await syncSchwab(link);
+      await refreshQuotes({ userId: user.id }).catch(() => {});
+      queueRender(user.id);
+      revalidatePath("/app/portfolio");
+      return r;
+    } catch (e) {
+      revalidatePath("/app/portfolio");
+      throw new UserError(e instanceof ReconnectError ? e.message : "Couldn't reach Schwab. Try again in a minute.");
+    }
+  });
+}
+
+export async function disconnectSchwabAction() {
+  return attempt(async () => {
+    const { user } = await requireUser();
+    await disconnectSchwab(user.id);
     queueRender(user.id);
     revalidatePath("/app/portfolio");
   });

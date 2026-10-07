@@ -1,7 +1,7 @@
 import "server-only";
 import { isAllowed } from "@/lib/access";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { configured, decryptToken, encryptToken, ReconnectError, refreshAccess, revoke, type Provider } from "./oauth";
+import { configured, PROVIDERS, decryptToken, encryptToken, ReconnectError, refreshAccess, revoke, type Provider } from "./oauth";
 import { fetchEvents, GoneError, listCalendars, type CalEvent, type RemoteCalendar } from "./remote-calendars";
 
 export type { CalEvent };
@@ -155,7 +155,8 @@ export async function disconnect(userId: string, provider: Provider) {
 /** The 15-minute job: every connection of invited users (or just `userId`). One bad connection never stops the rest. */
 export async function refreshCalendars(opts: { userId?: string } = {}) {
   const db = createAdminClient();
-  let q = db.from("oauth_links").select("user_id, provider, account_email, refresh_token_enc, mail_enabled");
+  // Only the calendar providers: other connections (Schwab) live in the same table.
+  let q = db.from("oauth_links").select("user_id, provider, account_email, refresh_token_enc, mail_enabled").in("provider", PROVIDERS);
   if (opts.userId) q = q.eq("user_id", opts.userId);
   const { data: links } = await q;
   let succeeded = 0;

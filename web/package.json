@@ -15,7 +15,7 @@
     "db:scheduler": "node scripts/db/scheduler.mjs",
     "e2e:device": "node scripts/e2e-device.mjs",
     "access": "node scripts/access.mjs",
-    "e2e:ui": "node scripts/e2e-ui/photos.mjs && node scripts/e2e-ui/portnews.mjs && node scripts/e2e-ui/frame.mjs && node scripts/e2e-ui/notes.mjs && node scripts/e2e-ui/commute.mjs && node scripts/e2e-ui/morning.mjs && node scripts/e2e-ui/iphone.mjs && node scripts/e2e-ui/connect.mjs && node scripts/e2e-ui/world.mjs",
+    "e2e:ui": "node scripts/e2e-ui/photos.mjs && node scripts/e2e-ui/portnews.mjs && node scripts/e2e-ui/frame.mjs && node scripts/e2e-ui/notes.mjs && node scripts/e2e-ui/commute.mjs && node scripts/e2e-ui/morning.mjs && node scripts/e2e-ui/iphone.mjs && node scripts/e2e-ui/connect.mjs && node scripts/e2e-ui/world.mjs && node scripts/e2e-ui/schwab.mjs",
     "jobs": "node scripts/jobs-loop.mjs",
     "e2e:live": "node scripts/e2e-live.mjs",
     "device:bundle": "python ../device/tools/make_bundle.py"

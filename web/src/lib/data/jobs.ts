@@ -9,9 +9,10 @@ import { CALENDAR_EVERY_MIN, refreshCalendars } from "./calendar";
 import { MAIL_EVERY_MIN, refreshMailTasks } from "./mail-tasks";
 import { refreshQuotes } from "./markets";
 import { refreshNews } from "./news";
+import { refreshSchwab, SCHWAB_EVERY_MIN } from "./schwab";
 import { refreshAllWeather } from "./weather";
 
-export type JobName = "weather" | "quotes" | "news" | "captions" | "commute" | "calendar" | "mail" | "render";
+export type JobName = "weather" | "schwab" | "quotes" | "news" | "captions" | "commute" | "calendar" | "mail" | "render";
 type JobRun = { job: string; last_run_at: string | null; last_ok_at: string | null };
 /** Limit a run to one user's data (manual refresh buttons, the live test). News is shared and never scoped. */
 export type Scope = { userId?: string };
@@ -169,6 +170,8 @@ export async function tick(force: JobName[] = [], scope: Scope = {}) {
       switch (job) {
         case "weather":
           return minutesSince(last?.last_run_at) >= 10;
+        case "schwab":
+          return minutesSince(last?.last_run_at) >= SCHWAB_EVERY_MIN - 1;
         case "quotes":
           return quotesDue(last);
         case "news":
@@ -187,6 +190,8 @@ export async function tick(force: JobName[] = [], scope: Scope = {}) {
 
     const results = [];
     if (await due("weather")) results.push(await record("weather", () => refreshAllWeather({ userId: scope.userId }), scoped));
+    // Schwab first: newly bought tickers then get prices in the same run.
+    if (await due("schwab")) results.push(await record("schwab", () => refreshSchwab({ userId: scope.userId }), scoped));
     if (await due("quotes")) results.push(await record("quotes", () => refreshQuotes({ userId: scope.userId }), scoped));
     if (await due("news")) results.push(await record("news", () => refreshNews(), scoped));
     if (await due("calendar")) results.push(await record("calendar", () => refreshCalendars({ userId: scope.userId }), scoped));

@@ -13,6 +13,8 @@ export type Lot = {
   cost_basis: number | null;
   account_label: string | null;
   hidden: boolean;
+  synced: boolean; // from Schwab: only Hide/Show here
+  offFrame: boolean; // a manual holding while Schwab is connected
   name: string | null;
   last: number | null;
   prev_close: number | null;
@@ -25,7 +27,8 @@ const toInput = (l: Lot): LotInput => ({ ticker: l.ticker, shares: String(l.shar
 
 export function Holdings({ lots, asOf }: { lots: Lot[]; asOf: string | null }) {
   // "Hide" only keeps a holding off the frame; it still counts toward what you own.
-  const shown = lots.filter((l) => l.last != null);
+  // While Schwab is connected the manual holdings aren't counted (they're not on the frame either).
+  const shown = lots.filter((l) => l.last != null && !l.offFrame);
   const total = shown.reduce((s, l) => s + l.shares * (l.last ?? 0), 0);
   const day = shown.reduce((s, l) => s + l.shares * ((l.last ?? 0) - (l.prev_close ?? l.last ?? 0)), 0);
   const priced = lots.some((l) => l.last != null);
@@ -135,7 +138,7 @@ function LotRow({ lot }: { lot: Lot }) {
       <th scope="row">
         <span className={styles.ticker}>{lot.ticker}</span>
         {lot.name ? <span className={ui.fine}> {lot.name}</span> : null}
-        {lot.hidden ? <span className={ui.fine}> · hidden from frame</span> : null}
+        {lot.hidden ? <span className={ui.fine}> · hidden from frame</span> : lot.offFrame ? <span className={ui.fine}> · not on the frame while Schwab is connected</span> : null}
         {error ? (
           <span className={ui.error} role="alert">
             {error}
@@ -151,12 +154,15 @@ function LotRow({ lot }: { lot: Lot }) {
       </td>
       <td className={styles.num} data-label="Value">{value != null ? money(value) : <span className={ui.fine}>—</span>}</td>
       <td className={styles.actions}>
-        <button type="button" className={ui.btnSmall} disabled={pending} onClick={() => setEditing(true)}>
-          Edit
-        </button>
+        {lot.synced ? null : (
+          <button type="button" className={ui.btnSmall} disabled={pending} onClick={() => setEditing(true)}>
+            Edit
+          </button>
+        )}
         <button type="button" className={ui.btnSmall} disabled={pending} onClick={() => run(() => setLotHidden(lot.id, !lot.hidden))}>
           {lot.hidden ? "Show" : "Hide"}
         </button>
+        {lot.synced ? null : (
         <button
           type="button"
           className={ui.btnSmall}
@@ -167,6 +173,7 @@ function LotRow({ lot }: { lot: Lot }) {
         >
           Delete
         </button>
+        )}
       </td>
     </tr>
   );
