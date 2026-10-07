@@ -212,3 +212,9 @@
 - Note: 0035 was applied before the deploy, so family posting failed for a few minutes in between.
 - Tests: rls-check 159/159, typecheck/lint/build clean. **notes.mjs e2e not run yet:** the test server was stopped for low memory; waiting for the user's OK to start it.
 
+## 2026-10-06: Story time (picture book on the frame, Kindle-like page turns)
+- User: a cute, gentle story for small children with the cat, pages turned from the phone, "should feel instant like turning the page of a book in kindle"; no IP: original text and art only.
+- Built: "Plum and the Runaway Hat" (11 pages), story renderer, story sessions (0037), book-only manifest, waiting request for turns, frame listener 0.2.3, Story tab in the app, fast check-ins only around story time (0038).
+- QA (general-purpose reviewer as prd-qa): P1 fixed (story ids could be inherited object keys → `storyById`). P2 fixed: listener stop/restart race (per-thread stop flag + test), old book removed only after the switch, Enter/Space on the picture, Space scrolling/double turns, old frames told to update, 20 s check-ins only around story time, wait loop 300 ms, 7-tab mobile nav, pages matched by id, sequential page renders, network errors on turns.
+- Tests: device 109 passed; typecheck/lint/build clean; story rendered and inspected. **Not yet:** web e2e (test server off after low memory, needs the user's OK) and the on-glass test of 0.2.3 (needs the user's OK).
+

@@ -1,4 +1,7 @@
-export type PageType = "morning" | "agenda" | "day" | "home" | "world" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders";
+export type PageType = "morning" | "agenda" | "day" | "home" | "world" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders" | "story";
+
+/** A picture-book page (story time): which story and which page (0 = the cover). */
+export type StoryData = { storyId: string; page: number };
 
 export type WeatherIcon = "clear" | "clear-night" | "partly" | "cloudy" | "fog" | "drizzle" | "rain" | "snow" | "storm";
 

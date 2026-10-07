@@ -36,7 +36,8 @@ export async function GET(req: Request) {
 
   await db.from("devices").update({ last_sync_at: now.toISOString() }).eq("id", device.id);
   const settings = await ensureSettings(device.user_id);
-  const { body } = await buildManifest(settings, device.push_requested_at, device.push_page);
+  const fast = !!device.fast_poll_until && new Date(device.fast_poll_until).getTime() > Date.now();
+  const { body } = await buildManifest(settings, device.push_requested_at, device.push_page, fast);
   // Networks added in the app ("before you move") and remote commands: only to this frame and
   // its current owner, over its own token. The latest software version lets the frame say "update available".
   const [wifi, commands] = await Promise.all([pendingWifi(device.id, device.user_id), commandsFor(device.id, device.user_id)]);

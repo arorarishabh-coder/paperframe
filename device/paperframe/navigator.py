@@ -149,6 +149,21 @@ class Navigator:
         self._manual(now)
         return True
 
+    def show_item(self, page_type: str, item_id: str, now: float) -> bool:
+        """Show one exact item (story time: the page the phone turned to) and hold it."""
+        for pi, p in enumerate(self.pages):
+            if p.type != page_type:
+                continue
+            ids = [i.id for i in p.items]
+            if item_id not in ids:
+                return False
+            self.page_idx = pi
+            self.item_idx[p.type] = ids.index(item_id)
+            self.item_since[p.type] = now
+            self._manual(now)
+            return True
+        return False
+
     def move_item(self, step: int, now: float) -> bool:
         cur = self.current()
         if not cur or len(cur[0].items) < 2:

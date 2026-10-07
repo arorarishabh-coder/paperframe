@@ -5,7 +5,8 @@ import { Resvg } from "@resvg/resvg-js";
 import { getFonts } from "./fonts";
 import { pngDataUri, prepareImage, toPanelLevels } from "./dither";
 import { DEFAULT_PROFILE, type PanelProfile } from "./profile";
-import type { AgendaData, DayData, WorldData, CommuteData, HomeData, MorningData, NewsData, NotesData, PhotoData, PortfolioData, RemindersData, WeatherData } from "./types";
+import type { AgendaData, DayData, WorldData, CommuteData, HomeData, MorningData, NewsData, NotesData, PhotoData, PortfolioData, RemindersData, StoryData, WeatherData } from "./types";
+import { StoryPage } from "./pages/story";
 import { HomePage } from "./pages/home";
 import { WeatherPage } from "./pages/weather";
 import { PhotoPage, photoBox } from "./pages/photo";
@@ -39,7 +40,8 @@ export type RenderInput =
   | { type: "reminders"; data: RemindersData }
   | { type: "agenda"; data: AgendaData }
   | { type: "day"; data: DayData }
-  | { type: "world"; data: WorldData };
+  | { type: "world"; data: WorldData }
+  | { type: "story"; data: StoryData };
 
 export type RenderedPage = { png: Buffer; etag: string };
 
@@ -53,6 +55,8 @@ async function buildElement(input: RenderInput, profile: PanelProfile): Promise<
   switch (input.type) {
     case "home":
       return <HomePage data={input.data} profile={profile} />;
+    case "story":
+      return <StoryPage data={input.data} profile={profile} />;
     case "weather":
       return <WeatherPage data={input.data} profile={profile} />;
     case "photos": {

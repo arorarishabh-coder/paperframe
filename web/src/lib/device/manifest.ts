@@ -8,6 +8,7 @@ import type { PageType } from "@/render/types";
 import type { Settings } from "@/lib/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureRendered, type RenderedItem } from "./render-store";
+import { getStory, isLive, storyItemId } from "@/lib/story";
 
 const PAGE_TYPES: PageType[] = ["morning", "agenda", "day", "home", "world", "weather", "photos", "portfolio", "news", "notes", "commute", "reminders"];
 const hhmm = (t: string | null) => (t ? t.slice(0, 5) : null);
@@ -18,7 +19,7 @@ const STALE_MS = 10 * 60 * 1000;
  * bitmaps already rendered. Syncs never render (QA-63), except a brand-new frame's first sync;
  * if the renders are stale (no scheduler running) a refresh is queued after the response.
  */
-export async function buildManifest(settings: Settings, pushId: string | null = null, pushPage: string | null = null) {
+export async function buildManifest(settings: Settings, pushId: string | null = null, pushPage: string | null = null, fastPoll = false) {
   const pages = settings.page_order.filter(
     (p): p is PageType => PAGE_TYPES.includes(p as PageType) && settings.pages_enabled.includes(p),
   );
@@ -33,6 +34,40 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
     if (Date.now() - newest > STALE_MS) {
       after(() => ensureRendered(settings, pages).then(() => undefined).catch((e) => console.error("background render failed:", e)));
     }
+  }
+
+  // Story time: while a book is open, the frame shows only the book, holds the page the phone set,
+  // and keeps a waiting request open for the next turn (lib/story.ts). Quiet hours don't apply
+  // (bedtime stories) and pages never advance on their own.
+  const session = await getStory(settings.user_id);
+  const bookPages = rendered.filter((r) => r.page === "story" && session && r.item_id.startsWith(`${session.story_id}-`)).sort((a, b) => a.item_id.localeCompare(b.item_id));
+  if (session && isLive(session) && bookPages.length) {
+    const current = storyItemId(session.story_id, session.page);
+    const book = {
+      claimed: true,
+      config: {
+        timezone: settings.timezone,
+        auto_advance: false,
+        page_dwell_sec: settings.page_dwell_sec,
+        manual_hold_sec: 3600,
+        quiet_hours: null,
+        full_refresh_every: 6, // a clean full refresh every few turns keeps the picture crisp
+        poll_sec: 20,
+        push_id: pushId,
+        push_page: pushId && pushPage === "story" ? "story" : null,
+        pinned: { page: "story", item_id: current },
+        story: { seq: session.seq, page: session.page, item_id: current, wait_url: "/api/device/story/wait" },
+      },
+      pages: [
+        {
+          type: "story",
+          item_interval_sec: 0,
+          rotate_on_visit: false,
+          items: bookPages.map((r) => ({ id: r.item_id, image_url: `/api/device/image/story/${encodeURIComponent(r.item_id)}`, etag: r.etag, overlays: [] })),
+        },
+      ],
+    };
+    return { body: book, etag: etagOf(book) };
   }
 
   // Photos in the user's order; news screens by number.
@@ -57,7 +92,9 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
       manual_hold_sec: 300,
       quiet_hours: quiet,
       full_refresh_every: 8,
-      poll_sec: 60, // unchanged check-ins are a tiny 304; keeps "Push now" and edits under a minute
+      // Unchanged check-ins are a tiny 304. Every 20 s only while the owner is on the Story screen
+      // (a book opens quickly; frames from 0.2.3, older ones clamp to 30), else every minute.
+      poll_sec: fastPoll ? 20 : 60,
       push_id: pushId,
       push_page: pushId && pushPage && rendered.some((r) => r.page === pushPage) && pages.includes(pushPage as PageType) ? pushPage : null, // "Show on frame"
       pinned: settings.pinned_photo_id ? { page: "photos", item_id: settings.pinned_photo_id } : null,
@@ -69,6 +106,7 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
         item_interval_sec: type === "photos" ? settings.photo_interval_sec : 0,
         // The Briefing shows the next three stories each time it comes round (user request 2026-10-04).
         rotate_on_visit: type === "news",
+        // (story pages never appear here: they only come with an open book, above)
         items: sortItems(
           type,
           rendered.filter((r) => r.page === type),

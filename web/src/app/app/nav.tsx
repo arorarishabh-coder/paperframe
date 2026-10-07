@@ -10,6 +10,7 @@ const SECTIONS = [
   { href: "/app/portfolio", label: "Portfolio" },
   { href: "/app/news", label: "News" },
   { href: "/app/notes", label: "Notes" },
+  { href: "/app/story", label: "Story" },
   { href: "/app/settings", label: "Settings" },
 ];
 

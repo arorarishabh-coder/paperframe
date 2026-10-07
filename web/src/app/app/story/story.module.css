@@ -1,0 +1,19 @@
+/* Story time: a calm reader. The page is the hero; the controls are big enough for a sleepy thumb. */
+.list { display: grid; gap: 20px; list-style: none; padding: 0; margin: 0; }
+.book { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: center; }
+@media (max-width: 640px) { .book { grid-template-columns: 1fr; } }
+.cover { width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 6px; background: #fff; display: block; }
+.bookInfo { display: grid; gap: 8px; justify-items: start; }
+
+.reader { display: grid; gap: 14px; }
+.head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.title { font-size: 26px; font-weight: 400; }
+.pageBtn { all: unset; display: block; cursor: pointer; touch-action: pan-y; -webkit-tap-highlight-color: transparent; user-select: none; }
+.pageBtn:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.pageImg { width: 100%; height: auto; display: block; border: 1px solid var(--rule); border-radius: 8px; background: #fff; }
+.controls { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; }
+.turn { font: inherit; font-size: 20px; min-height: 60px; border: 1px solid var(--ink); border-radius: 14px; background: var(--paper); color: var(--ink); cursor: pointer; }
+.turn:last-child { background: var(--ink); color: var(--paper); }
+.turn:disabled { opacity: 0.35; cursor: default; }
+.turn:active:not(:disabled) { transform: scale(0.98); }
+.count { font-size: 16px; color: var(--ink-2); min-width: 64px; text-align: center; }

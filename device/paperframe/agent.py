@@ -23,6 +23,7 @@ from .navigator import Navigator, parse_nav_config, parse_pages
 from .netstatus import CMD_RESULTS_DIR, RESULTS_DIR, ROOT_COMMANDS, read_command_results, read_results, read_status, write_command, write_request
 from .overlay import apply_overlays, clock_region, has_clock
 from .quiet import in_quiet_hours
+from .story import StoryListener
 from .refresh import RefreshPolicy
 from .screens import claim_screen, message_screen, wifi_setup_screen
 from .state import StateStore
@@ -30,7 +31,7 @@ from .state import StateStore
 log = logging.getLogger(__name__)
 
 UNCLAIMED_POLL_SEC = 10
-MIN_POLL_SEC = 30
+MIN_POLL_SEC = 10  # the server asks for 20 s (a story started from the phone opens quickly); 304s are tiny
 MAX_BACKOFF_SEC = 120  # back online → in sync within 2 minutes (was 30)
 OFFLINE_AFTER_SEC = 600  # no server for 10 minutes → "Offline since …" on the glass
 NET_CHECK_SEC = 30  # how often netd's status (setup mode) is looked at
@@ -93,6 +94,7 @@ class Agent:
         ring: RingLog | None = None,
         ntp_synced: Callable[[], bool] | None = None,
         net_status: Callable[[], dict[str, Any]] | None = None,
+        story_listener: Any = None,
     ):
         self.cfg = cfg
         self.display = display
@@ -132,6 +134,8 @@ class Agent:
         self.next_sync_at = 0.0
         self.backoff = 0.0
         self.running = True
+        # Story time: a waiting request follows the phone's page turns (see story.py).
+        self.story = story_listener or StoryListener(cfg.server_url, lambda: self.state.token, self.events)
 
     # ------------------------------------------------------------------ helpers
     @staticmethod
@@ -293,6 +297,8 @@ class Agent:
         self.policy.set_full_every(self.config.get("full_refresh_every", 8))
         available = {p.stem for p in self.cache.dir.glob("*.png")}
         self.nav.load(parse_pages(manifest, available), parse_nav_config(self.config), self.mono(), prefer=prefer)
+        story = self.config.get("story")
+        self.story.follow(story if isinstance(story, dict) else None)
 
     def _ack(self, page: str, item_id: str, etag: str) -> bool:
         payload = {
@@ -463,8 +469,9 @@ class Agent:
 
         if content_changed:
             self.state.page_type, self.state.item_id = page.type, item.id
-            self._save()  # only on content changes: avoid SD-card writes every minute
-            self._ack(page.type, item.id, item.etag)
+            if page.type != "story":  # story turns: no SD write or server round trip between pages
+                self._save()  # only on content changes: avoid SD-card writes every minute
+                self._ack(page.type, item.id, item.etag)
         return True
 
     # ------------------------------------------------------------------ loop
@@ -482,6 +489,11 @@ class Agent:
             moved = self.nav.move_item(1, now)
         elif event == "item_prev":
             moved = self.nav.move_item(-1, now)
+        elif event == "story":
+            item = self.story.latest()
+            if item and self.nav.show_item("story", item, now):
+                self.render(reason="story")  # a fast partial flip; every few turns a clean full refresh
+            return
         elif event == "sync_now":
             self.next_sync_at = 0
         elif event == "quit":

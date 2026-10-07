@@ -49,7 +49,8 @@ export async function ensureRendered(settings: Settings, pages: PageType[]): Pro
 
   // Items that no longer exist (deleted photo, fewer news screens, page switched off): remove.
   const keep = new Set(out.map((o) => `${o.page}/${o.item_id}`));
-  const stale = (existing ?? []).filter((r) => !keep.has(`${r.page}/${r.item_id}`));
+  // Story-time pages are managed by lib/story.ts (rendered once when a story starts), never here.
+  const stale = (existing ?? []).filter((r) => !keep.has(`${r.page}/${r.item_id}`) && r.page !== "story");
   if (stale.length) {
     await db.storage.from(BUCKET).remove(stale.map((r) => r.image_path));
     for (const r of stale) await db.from("rendered_pages").delete().eq("user_id", uid).eq("page", r.page).eq("item_id", r.item_id);

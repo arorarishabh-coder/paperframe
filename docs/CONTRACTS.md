@@ -150,6 +150,14 @@ settings · devices · photos · caption_history · portfolio_lots · quotes · 
 - While connected, the frame (and Home's total) uses only Schwab rows; manual rows stay saved and come back on disconnect. Disconnect deletes the link and synced rows. Frame note: expired → "Schwab sign-in expired · reconnect in the app"; <24 h left → "Reconnect Schwab in the app by <Wed>".
 - 0031: provider check on `portfolio_lots`; owner policies split — users may only hide/show synced rows (trigger `portfolio_lots_guard`), can't insert or delete them, can't convert a manual row.
 
+## Story time (2026-10-06, user: a picture book on the frame, pages turned from the phone "like a Kindle")
+- Stories live in `web/src/render/story/` (`STORIES`, looked up only via `storyById`: own keys, `^[a-z0-9-]{1,40}$`). First book: "Plum and the Runaway Hat" (original text and art, 11 pages, weather-cat drawing language). Page type `story`; `npx tsx --tsconfig tsconfig.scripts.json scripts/story/plum.tsx` renders it to out/story/.
+- `story_sessions` (0037): one open book per account (`story_id`, `page`, `seq`, `updated_at`, `frame_seen_at`); idle after 30 min. Start renders every page once into rendered_pages (`story/<id>-NN`, never touched by ensureRendered), saves the session, then removes another book's pages, then nudges the frame. Turn: only `page` and `seq` change. End: session + renders deleted, frame nudged.
+- Manifest while a book is open: only the book, `auto_advance:false`, `quiet_hours:null`, `full_refresh_every:6`, `pinned` = current page, `config.story {seq, page, item_id, wait_url}`.
+- Frame 0.2.3: `StoryListener` (device/paperframe/story.py) holds `GET /api/device/story/wait?seq=N` (server checks every 300 ms, answers on a new seq or after ~25 s; 120/min per device); a new seq → event "story" → that page with a partial refresh (no SD write, no ack). MIN_POLL_SEC 10. Older frames get the book but follow turns only at check-ins (the app says so).
+- Check-ins: `poll_sec` 20 while `devices.fast_poll_until` (0038) is in the future (set for 15 min whenever the owner opens the Story screen), else 60.
+- App: Story tab. Phone turns at once (optimistic, taps merged, only the latest page is sent); Next/Back buttons, tap the picture (left third = back), swipe, arrow keys.
+
 ## Two-way notes (7.15, 2026-10-05)
 - No button on the frame. `notes.seen_at` (0029) is set when the frame acks page `notes` **with the etag of the current Notes bitmap** (`markNotesSeen(owner, etag)`); it marks the newest four active notes created before that bitmap was rendered. An older cached picture doesn't count. Shown as "On the frame since 9:41 PM".
 - `note_replies` (0029): `note_id, user_id, body ≤140, author ≤30 (the replier's first name)`; RLS owner-only, and only on the owner's own notes. The app shows replies under each note; "Reply" appears on family-link notes.

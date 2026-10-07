@@ -39,6 +39,8 @@ class MockState:
     push_page: str | None = None
     wifi_add: list[dict[str, Any]] = field(default_factory=list)  # networks "added in the app"
     commands: list[dict[str, Any]] = field(default_factory=list)  # remote commands from the app
+    story: dict[str, Any] | None = None  # story time: {"seq", "page", "items": [image names]}
+    story_waits: int = 0
     failing_images: set[str] = field(default_factory=set)  # image names that answer 500 (download failures)
     acks: list[dict[str, Any]] = field(default_factory=list)
     registrations: int = 0
@@ -52,6 +54,19 @@ class MockState:
         return {"id": name, "image_url": f"/images/{name}.png", "etag": etag, "overlays": overlays or []}
 
     def manifest(self) -> dict[str, Any]:
+        if self.story:
+            items = [i for i in (self._item(n) for n in self.story["items"]) if i]
+            cur = items[self.story["page"]]["id"]
+            return {
+                "claimed": True,
+                "config": {
+                    "timezone": self.timezone, "auto_advance": False, "page_dwell_sec": self.dwell, "manual_hold_sec": 3600,
+                    "quiet_hours": None, "full_refresh_every": 6, "poll_sec": self.poll_sec, "push_id": self.push_id, "push_page": self.push_page,
+                    "pinned": {"page": "story", "item_id": cur},
+                    "story": {"seq": self.story["seq"], "page": self.story["page"], "item_id": cur, "wait_url": "/api/device/story/wait"},
+                },
+                "pages": [{"type": "story", "item_interval_sec": 0, "items": items}],
+            }
         spec = [
             ("home", [("home", [HOME_CLOCK])], 0),
             ("weather", [("weather", None)], 0),
@@ -132,6 +147,21 @@ def make_handler(state: MockState):
                 self._json(404, {"error": "not found"})
 
         def do_GET(self) -> None:
+            if self.path.startswith("/api/device/story/wait"):
+                if not self._authed():
+                    return self._json(401, {"error": "bad token"})
+                seen = int(self.path.split("seq=")[-1]) if "seq=" in self.path else 0
+                with state.lock:
+                    state.story_waits += 1
+                for _ in range(20):  # the real server holds ~25 s; tests: 2 s
+                    st = state.story
+                    if not st:
+                        return self._json(200, {"active": False})
+                    if st["seq"] != seen:
+                        return self._json(200, {"active": True, "seq": st["seq"], "page": st["page"], "item_id": st["items"][st["page"]]})
+                    time.sleep(0.1)
+                st = state.story
+                return self._json(200, {"active": True, "seq": st["seq"], "page": st["page"], "item_id": st["items"][st["page"]]} if st else {"active": False})
             if self.path == "/api/device/sync":
                 if not self._authed():
                     return self._json(401, {"error": "bad token"})

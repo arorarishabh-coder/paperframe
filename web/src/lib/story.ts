@@ -1,0 +1,118 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { renderPage } from "@/render";
+import { storyById } from "@/render/story";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+/**
+ * Story time (2026-10-06): a picture book on the frame, pages turned from the phone. Starting a
+ * story renders every page once (items "story/<id>-NN"), so the frame has the whole book before the
+ * first tap; a turn is then just a number. The frame learns about it through a waiting request
+ * (`waitForTurn`) and flips with a fast partial refresh: about a second, like a Kindle.
+ */
+const BUCKET = "renders";
+export const STORY_IDLE_MIN = 30; // an untouched story closes itself; the frame goes back to its pages
+const itemId = (storyId: string, page: number) => `${storyId}-${String(page).padStart(2, "0")}`;
+
+export type StorySession = { user_id: string; story_id: string; page: number; seq: number; updated_at: string; frame_seen_at: string | null };
+
+export const isLive = (s: { updated_at: string } | null | undefined, now = Date.now()) => !!s && now - new Date(s.updated_at).getTime() < STORY_IDLE_MIN * 60_000;
+
+export async function getStory(userId: string): Promise<StorySession | null> {
+  const { data } = await createAdminClient().from("story_sessions").select("user_id, story_id, page, seq, updated_at, frame_seen_at").eq("user_id", userId).maybeSingle();
+  return (data as StorySession | null) ?? null;
+}
+
+/**
+ * Render every page of the story for this user (skipping pages already drawn for it), one at a time.
+ * Returns the ids of another book's pages, removed by the caller only after the switch.
+ */
+async function renderStory(userId: string, storyId: string): Promise<string[]> {
+  const story = storyById(storyId);
+  if (!story) throw new Error("unknown story");
+  const db = createAdminClient();
+  const { data: have } = await db.from("rendered_pages").select("item_id, input_hash").eq("user_id", userId).eq("page", "story");
+  const hashOf = (page: number) => createHash("sha1").update(`story-v1:${storyId}:${page}:${JSON.stringify(story.pages[page].text)}`).digest("hex");
+  for (let page = 0; page < story.pages.length; page++) {
+    const id = itemId(storyId, page);
+    const hash = hashOf(page);
+    if ((have ?? []).some((h) => h.item_id === id && h.input_hash === hash)) continue;
+    const { png, etag } = await renderPage({ type: "story", data: { storyId, page } });
+    const image_path = `${userId}/story/${id}.png`;
+    const up = await db.storage.from(BUCKET).upload(image_path, png, { contentType: "image/png", upsert: true });
+    if (up.error) throw new Error(`upload ${image_path}: ${up.error.message}`);
+    const { error } = await db
+      .from("rendered_pages")
+      .upsert({ user_id: userId, page: "story", item_id: id, image_path, etag, input_hash: hash, dirty: false, rendered_at: new Date().toISOString() }, { onConflict: "user_id,page,item_id" });
+    if (error) throw new Error(`rendered_pages story/${id}: ${error.message}`);
+  }
+  return (have ?? []).filter((h) => !h.item_id.startsWith(`${storyId}-`)).map((h) => h.item_id as string);
+}
+
+async function removeStoryRenders(userId: string, ids?: string[]) {
+  const db = createAdminClient();
+  let q = db.from("rendered_pages").select("item_id, image_path").eq("user_id", userId).eq("page", "story");
+  if (ids) q = q.in("item_id", ids);
+  const { data } = await q;
+  if (!data?.length) return;
+  await db.storage.from(BUCKET).remove(data.map((d) => d.image_path));
+  await db.from("rendered_pages").delete().eq("user_id", userId).eq("page", "story").in("item_id", data.map((d) => d.item_id));
+}
+
+/** Ask the frame to check in now (it picks up the book and opens it, or goes back to its pages). */
+async function nudgeFrame(userId: string, page: "story" | null) {
+  await createAdminClient().from("devices").update({ push_requested_at: new Date().toISOString(), push_page: page }).eq("user_id", userId);
+}
+
+export async function startStory(userId: string, storyId: string): Promise<StorySession> {
+  if (!storyById(storyId)) throw new Error("unknown story");
+  const otherBook = await renderStory(userId, storyId);
+  const db = createAdminClient();
+  const prev = await getStory(userId);
+  const row = { user_id: userId, story_id: storyId, page: 0, seq: (prev?.seq ?? 0) + 1, started_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+  const { error } = await db.from("story_sessions").upsert(row, { onConflict: "user_id" });
+  if (error) throw new Error(`story session: ${error.message}`);
+  if (otherBook.length) await removeStoryRenders(userId, otherBook); // after the switch: never a live session without pages
+  await nudgeFrame(userId, "story");
+  return { ...row, frame_seen_at: prev?.frame_seen_at ?? null };
+}
+
+/** Go to a page (clamped). Only the number changes; the frame already has every page. */
+export async function turnStory(userId: string, page: number): Promise<StorySession | null> {
+  const s = await getStory(userId);
+  if (!s || !isLive(s)) return null;
+  const last = (storyById(s.story_id)?.pages.length ?? 1) - 1;
+  const next = Math.max(0, Math.min(last, Math.round(page)));
+  const { data, error } = await createAdminClient()
+    .from("story_sessions")
+    .update({ page: next, seq: s.seq + 1, updated_at: new Date().toISOString() })
+    .eq("user_id", userId)
+    .select("user_id, story_id, page, seq, updated_at, frame_seen_at")
+    .single();
+  if (error) throw new Error(`story turn: ${error.message}`);
+  return data as StorySession;
+}
+
+export async function endStory(userId: string) {
+  await createAdminClient().from("story_sessions").delete().eq("user_id", userId);
+  await removeStoryRenders(userId);
+  await nudgeFrame(userId, null);
+}
+
+/**
+ * The frame's waiting request: answers as soon as the page changes (seq differs from what the
+ * frame has) or the story ends, else after ~25 s with nothing new. Polls the row every 300 ms.
+ */
+export async function waitForTurn(userId: string, seenSeq: number, maxMs = 25_000) {
+  const db = createAdminClient();
+  const end = Date.now() + maxMs;
+  await db.from("story_sessions").update({ frame_seen_at: new Date().toISOString() }).eq("user_id", userId);
+  for (;;) {
+    const s = await getStory(userId);
+    if (!s || !isLive(s)) return { active: false as const };
+    if (s.seq !== seenSeq || Date.now() >= end) return { active: true as const, seq: s.seq, page: s.page, item_id: itemId(s.story_id, s.page) };
+    await new Promise((r) => setTimeout(r, 300));
+  }
+}
+
+export const storyItemId = itemId;
