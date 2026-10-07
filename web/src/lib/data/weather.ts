@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aqiLabel, aqiShort, uvLabel } from "@/render/weather-codes";
+import { moonName, moonPhase } from "@/lib/moon";
 import type { Now, WeatherData } from "@/render/types";
 import { weatherText, type WeatherText } from "./ai";
 
@@ -13,8 +14,9 @@ type Snapshot = {
   timezone: string;
   current: { temperature_2m: number; apparent_temperature: number; weather_code: number; is_day: number; relative_humidity_2m: number; wind_speed_10m: number; wind_direction_10m: number; uv_index?: number };
   hourly: { time: string[]; temperature_2m: number[]; weather_code: number[]; is_day: number[]; precipitation_probability: number[] };
-  daily: { time: string[]; temperature_2m_max: number[]; temperature_2m_min: number[]; weather_code: number[]; precipitation_probability_max: number[]; sunset: string[]; uv_index_max: number[] };
+  daily: { time: string[]; temperature_2m_max: number[]; temperature_2m_min: number[]; weather_code: number[]; precipitation_probability_max: number[]; sunset: string[]; sunrise?: string[]; uv_index_max: number[] };
   aqi: number | null;
+  pollen?: { value: number; label: string } | null; // today's highest pollen index (Google Pollen API, when a key is set)
   text: WeatherText | null;
 };
 
@@ -24,6 +26,19 @@ async function getJson(url: string) {
   return res.json();
 }
 
+/**
+ * Today's pollen (Google Pollen API; US coverage). Only with GOOGLE_POLLEN_KEY set; the highest of
+ * grass, tree and weed: index 0–5 with Google's category ("Low", "Moderate", "High"…).
+ */
+async function fetchPollen(lat: number, lon: number): Promise<{ value: number; label: string } | null> {
+  const key = process.env.GOOGLE_POLLEN_KEY;
+  if (!key) return null;
+  const body = await getJson(`https://pollen.googleapis.com/v1/forecast:lookup?key=${encodeURIComponent(key)}&location.latitude=${lat}&location.longitude=${lon}&days=1&plantsDescription=false`);
+  const types = (body?.dailyInfo?.[0]?.pollenTypeInfo ?? []) as { indexInfo?: { value?: number; category?: string } }[];
+  const top = types.map((t) => t.indexInfo).filter((i): i is { value: number; category: string } => typeof i?.value === "number" && typeof i?.category === "string").sort((a, b) => b.value - a.value)[0];
+  return top ? { value: top.value, label: top.value === 0 ? "None" : top.category.replace(/^Very\s+/i, "V. ") } : null;
+}
+
 export async function fetchSnapshot(lat: number, lon: number, units: Units): Promise<Snapshot> {
   const unitParams = units === "imperial" ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "&wind_speed_unit=kmh";
   const [fc, air] = await Promise.all([
@@ -31,12 +46,13 @@ export async function fetchSnapshot(lat: number, lon: number, units: Units): Pro
       `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
         "&current=temperature_2m,apparent_temperature,weather_code,is_day,relative_humidity_2m,wind_speed_10m,wind_direction_10m,uv_index" +
         "&hourly=temperature_2m,weather_code,is_day,precipitation_probability" +
-        "&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunset,uv_index_max" +
+        "&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset,uv_index_max" +
         `&timezone=auto&forecast_days=8&forecast_hours=12${unitParams}`,
     ),
     getJson(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=us_aqi`).catch(() => null),
   ]);
-  return { fetched_at: new Date().toISOString(), timezone: fc.timezone, current: fc.current, hourly: fc.hourly, daily: fc.daily, aqi: air?.current?.us_aqi ?? null, text: null };
+  const pollen = await fetchPollen(lat, lon).catch(() => null);
+  return { fetched_at: new Date().toISOString(), timezone: fc.timezone, current: fc.current, hourly: fc.hourly, daily: fc.daily, aqi: air?.current?.us_aqi ?? null, pollen, text: null };
 }
 
 /** Facts for the AI outlook: only numbers from the forecast. */
@@ -159,8 +175,10 @@ export function weatherDataFrom(s: Snapshot, units: Units, city: string, clock: 
     precip: s.daily.precipitation_probability_max[i] ?? 0,
   }));
   const compass = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(s.current.wind_direction_10m / 45) % 8];
-  const ss = s.daily.sunset[d0]; // local ISO, e.g. 2026-09-27T19:07
-  const sunset = ss ? `${Number(ss.slice(11, 13)) % 12 || 12}:${ss.slice(14, 16)}` : "—";
+  const clockOf = (iso: string | undefined) => (iso ? `${Number(iso.slice(11, 13)) % 12 || 12}:${iso.slice(14, 16)}` : null); // local ISO, e.g. 2026-09-27T19:07
+  const sunset = clockOf(s.daily.sunset[d0]) ?? "—";
+  const sunrise = clockOf(s.daily.sunrise?.[d0]);
+  const moon = moonPhase();
   return {
     city: city.split(",")[0],
     clock: { ...clock, time, ampm },
@@ -173,7 +191,9 @@ export function weatherDataFrom(s: Snapshot, units: Units, city: string, clock: 
       { label: "Humidity", value: `${Math.round(s.current.relative_humidity_2m)}%` },
       { label: "UV max", value: uvLabel(s.daily.uv_index_max[d0] ?? s.current.uv_index ?? 0) },
       { label: "Air", value: s.aqi != null ? `${Math.round(s.aqi)} ${aqiShort(s.aqi)}` : "—" },
-      { label: "Sunset", value: sunset },
+      ...(s.pollen ? [{ label: "Pollen", value: s.pollen.label }] : []),
+      sunrise ? { label: "Sun", value: `${sunrise} · ${sunset}`, sun: true } : { label: "Sunset", value: sunset },
+      { label: "Moon", value: moonName(moon), moon },
     ],
   };
 }

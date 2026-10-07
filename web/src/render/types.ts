@@ -1,4 +1,14 @@
-export type PageType = "morning" | "agenda" | "day" | "home" | "world" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders" | "story";
+export type PageType = "morning" | "agenda" | "day" | "home" | "world" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders" | "story" | "routine";
+
+/** Kids' routine chart: picture steps ticked from the phone (2026-10-07). */
+export type RoutineData = {
+  clock: Clock;
+  name: string; // "Bedtime"
+  child: string | null; // "Ava"
+  window: string; // "7:00 – 8:30 PM"
+  cheer: string; // shown when every step is done
+  steps: { icon: import("./routine-icons").RoutineIcon; label: string; done: boolean }[];
+};
 
 /** A picture-book page (story time): which story and which page (0 = the cover). */
 export type StoryData = { storyId: string; page: number };
@@ -32,7 +42,7 @@ export type WeatherData = {
   outlook: string; // AI one-liner, e.g. "Foggy, clearing by 11 AM"
   hourly: { label: string; temp: number; code: number; isDay: boolean }[]; // 8
   daily: { day: string; hi: number; lo: number; code: number; precip: number }[]; // 7; precip = max chance %
-  details: { label: string; value: string }[]; // 5
+  details: { label: string; value: string; moon?: number; sun?: boolean }[]; // 5–7: wind, humidity, UV, air, [pollen], sun (rise · set), moon (phase 0–1)
   art?: "cat" | "icon"; // the big picture: the weather cat (default) or the classic icon
 };
 

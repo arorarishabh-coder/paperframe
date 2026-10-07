@@ -9,6 +9,7 @@ import { CALENDAR_EVERY_MIN, refreshCalendars } from "./calendar";
 import { MAIL_EVERY_MIN, refreshMailTasks } from "./mail-tasks";
 import { refreshQuotes } from "./markets";
 import { refreshNews } from "./news";
+import { jumpToRoutine, listRoutines } from "@/lib/routines";
 import { refreshSchwab, SCHWAB_EVERY_MIN, SCHWAB_MARKET_EVERY_MIN } from "./schwab";
 import { refreshAllWeather } from "./weather";
 
@@ -83,6 +84,11 @@ export async function renderUser(userId: string) {
   const pages = settings.page_order.filter((p) => settings.pages_enabled.includes(p)) as PageType[];
   const out = await ensureRendered(settings, pages);
   if (out.some((r) => r.page === "morning")) await jumpToMorning(settings);
+  const routine = out.find((r) => r.page === "routine");
+  if (routine) {
+    const r = (await listRoutines(userId)).find((x) => x.id === routine.item_id);
+    if (r) await jumpToRoutine(userId, r, settings.timezone); // once, when its window opens
+  }
   return out.length;
 }
 

@@ -5,6 +5,7 @@ import { STORIES, storyById } from "@/render/story";
 import { STORY_ART_VERSION } from "@/render/story/parts";
 import { ensureSettings } from "@/lib/settings";
 import { StoryList, StoryReader } from "./reader";
+import { KidsTabs } from "../kids-tabs";
 import ui from "../ui.module.css";
 
 export const metadata = { title: "Story time · Paperframe" };
@@ -41,9 +42,10 @@ export default async function StoryPage() {
   return (
     <div className={ui.page}>
       <section>
-        <h1 className={ui.title}>Story time</h1>
+        <h1 className={ui.title}>Kids</h1>
         <p className={ui.lede}>Read a picture book on the frame. Turn the pages from here, like a book: tap Next, tap the picture, or swipe.</p>
       </section>
+      <KidsTabs active="stories" />
       <StoryList
         artVersion={STORY_ART_VERSION}
         stories={Object.values(STORIES).map((s) => {

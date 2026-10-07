@@ -14,7 +14,9 @@ export type RenderedItem = { page: PageType; item_id: string; etag: string; imag
  * fingerprint changed, reuse the rest, and remove bitmaps for items that no longer exist.
  * Returns the current items in page order.
  */
-export async function ensureRendered(settings: Settings, pages: PageType[]): Promise<RenderedItem[]> {
+export async function ensureRendered(settings: Settings, requested: PageType[]): Promise<RenderedItem[]> {
+  // The routine chart isn't in the settings rotation: it is drawn whenever a routine is on (first).
+  const pages: PageType[] = requested.includes("routine") ? requested : ["routine", ...requested];
   const db = createAdminClient();
   const uid = settings.user_id;
   const wanted = (await pageItems(settings)).filter((i) => pages.includes(i.page));

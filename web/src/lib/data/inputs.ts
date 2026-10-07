@@ -14,6 +14,7 @@ import { safeFetch } from "./safe-fetch";
 import { ensurePanel } from "./photo-panel";
 import { getSchwabLink, schwabFrameNote, schwabStatus } from "./schwab";
 import { binsOn } from "@/lib/bins";
+import { activeRoutine, doneToday, listRoutines, localParts, routineData, routineHash } from "@/lib/routines";
 import { describeWeather } from "@/render/weather-codes";
 import { PORTFOLIO_ROWS } from "@/render/pages/portfolio";
 
@@ -531,6 +532,15 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
       hash: fingerprint({ ...data, weather: drawnNow, clock: dateKey }),
       build: async () => ({ type: "morning", data }),
     });
+  }
+
+  // ---------------------------------------------------------------- kids' routine (only during its window)
+  const routine = activeRoutine(await listRoutines(uid), s.timezone);
+  if (routine) {
+    const today = localParts(s.timezone).date;
+    const done = await doneToday(routine.id, today);
+    const data = routineData(routine, done, clockOnly);
+    items.push({ page: "routine", item_id: routine.id, hash: routineHash(routine, done, today), build: async () => ({ type: "routine", data }) });
   }
 
   return items;

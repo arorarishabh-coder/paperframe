@@ -9,6 +9,7 @@ import type { Settings } from "@/lib/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureRendered, type RenderedItem } from "./render-store";
 import { getStory, isLive, storyItemId } from "@/lib/story";
+import { activeRoutine, listRoutines } from "@/lib/routines";
 
 const PAGE_TYPES: PageType[] = ["morning", "agenda", "day", "home", "world", "weather", "photos", "portfolio", "news", "notes", "commute", "reminders"];
 const hhmm = (t: string | null) => (t ? t.slice(0, 5) : null);
@@ -20,9 +21,10 @@ const STALE_MS = 10 * 60 * 1000;
  * if the renders are stale (no scheduler running) a refresh is queued after the response.
  */
 export async function buildManifest(settings: Settings, pushId: string | null = null, pushPage: string | null = null, fastPoll = false) {
-  const pages = settings.page_order.filter(
+  const rotation = settings.page_order.filter(
     (p): p is PageType => PAGE_TYPES.includes(p as PageType) && settings.pages_enabled.includes(p),
   );
+  const pages: PageType[] = ["routine", ...rotation]; // "routine" only matters for the first-sync render below
   const db = createAdminClient();
   const { data: rows } = await db.from("rendered_pages").select("page, item_id, etag, image_path, rendered_at").eq("user_id", settings.user_id);
 
@@ -34,6 +36,30 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
     if (Date.now() - newest > STALE_MS) {
       after(() => ensureRendered(settings, pages).then(() => undefined).catch((e) => console.error("background render failed:", e)));
     }
+  }
+
+  // Kids' routine: while a routine's window is open the frame shows only its chart (pinned, no
+  // rotation), like a story; quiet hours don't hide it. Outside the window, normal pages.
+  const liveRoutine = activeRoutine(await listRoutines(settings.user_id), settings.timezone);
+  const chart = liveRoutine ? rendered.find((r) => r.page === "routine" && r.item_id === liveRoutine.id) : undefined;
+  if (chart && !(await getStory(settings.user_id).then((s) => s && isLive(s)))) {
+    const body = {
+      claimed: true,
+      config: {
+        timezone: settings.timezone,
+        auto_advance: false,
+        page_dwell_sec: settings.page_dwell_sec,
+        manual_hold_sec: 3600,
+        quiet_hours: null,
+        full_refresh_every: 10, // ticks redraw gently; an occasional full refresh clears ghosting
+        poll_sec: fastPoll ? 20 : 60,
+        push_id: pushId,
+        push_page: pushId && pushPage === "routine" ? "routine" : null,
+        pinned: { page: "routine", item_id: chart.item_id },
+      },
+      pages: [{ type: "routine", item_interval_sec: 0, rotate_on_visit: false, items: [{ id: chart.item_id, image_url: `/api/device/image/routine/${encodeURIComponent(chart.item_id)}`, etag: chart.etag, overlays: [] }] }],
+    };
+    return { body, etag: etagOf(body) };
   }
 
   // Story time: while a book is open, the frame shows only the book, holds the page the phone set,
@@ -100,7 +126,7 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
       pinned: settings.pinned_photo_id ? { page: "photos", item_id: settings.pinned_photo_id } : null,
     },
     pages: pages
-      .filter((type) => rendered.some((r) => r.page === type))
+      .filter((type) => type !== "routine" && rendered.some((r) => r.page === type))
       .map((type) => ({
         type,
         // Portfolio over several pages (positions, 12 each): the page stays up one dwell per page and

@@ -28,6 +28,44 @@ import type { PanelProfile } from "../profile";
 import type { WeatherData } from "../types";
 import { describeWeather } from "../weather-codes";
 
+/** The moon as it looks tonight: lit part white, dark part solid (1-bit), with an outline. */
+function Moon({ phase, size }: { phase: number; size: number }) {
+  const r = 9;
+  const c = 10;
+  // The terminator is an ellipse whose x-radius goes r → 0 → r through each half of the month.
+  const k = Math.cos(phase * 2 * Math.PI) * r; // + : crescent side dark, − : gibbous
+  const waxing = phase < 0.5;
+  const lit = waxing
+    ? `M${c} ${c - r} A${r} ${r} 0 0 1 ${c} ${c + r} A${Math.abs(k)} ${r} 0 0 ${k > 0 ? 0 : 1} ${c} ${c - r} Z`
+    : `M${c} ${c - r} A${r} ${r} 0 0 0 ${c} ${c + r} A${Math.abs(k)} ${r} 0 0 ${k > 0 ? 1 : 0} ${c} ${c - r} Z`;
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20">
+      <circle cx={c} cy={c} r={r} fill={INK} />
+      <path d={lit} fill="#fff" />
+      <circle cx={c} cy={c} r={r} fill="none" stroke={INK} strokeWidth={1.3} />
+    </svg>
+  );
+}
+
+/** "↑7:21 ↓7:07" with drawn arrows (no font glyphs). */
+function SunTimes({ value }: { value: string }) {
+  const [rise, set] = value.split(" · ");
+  const arrow = (up: boolean) => (
+    <svg width={9} height={11} viewBox="0 0 9 11">
+      <path d={up ? "M4.5 1 L8 5.5 H5.6 V10 H3.4 V5.5 H1 Z" : "M4.5 10 L8 5.5 H5.6 V1 H3.4 V5.5 H1 Z"} fill={INK} />
+    </svg>
+  );
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
+      {arrow(true)}
+      {rise}
+      <div style={{ display: "flex", width: 4 }} />
+      {arrow(false)}
+      {set}
+    </div>
+  );
+}
+
 export function WeatherPage({ data, profile }: { data: WeatherData; profile: PanelProfile }) {
   const now = describeWeather(data.current.code, data.current.isDay);
   const c = data.current;
@@ -99,10 +137,13 @@ export function WeatherPage({ data, profile }: { data: WeatherData; profile: Pan
       </div>
 
       <div style={{ display: "flex", marginTop: "auto", borderTop: `${HAIR}px solid ${INK}`, paddingTop: 8 }}>
-        {data.details.slice(0, 5).map((x) => (
+        {data.details.slice(0, 7).map((x) => (
           <div key={x.label} style={{ display: "flex", flex: 1, flexDirection: "column", alignItems: "center", gap: 1 }}>
             <Label size={13}>{x.label}</Label>
-            <Text style={{ fontSize: 19 }}>{x.value}</Text>
+            <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: data.details.length > 5 ? 17 : 19 }}>
+              {x.moon != null ? <Moon phase={x.moon} size={22} /> : null}
+              {x.sun ? <SunTimes value={x.value} /> : x.value}
+            </div>
           </div>
         ))}
       </div>

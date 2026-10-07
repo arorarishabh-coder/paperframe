@@ -230,3 +230,8 @@
 - Portfolio page 2 never showed: the page now stays up one dwell per page and turns pages (auto-advance only).
 - QA: no P0/P1; fixed false "no price" alert under Schwab, Home total from Schwab, parked portfolio flipping, redraws on time-only changes, agenda heading height with icons, recycling date validation (round-trip + must be a recycling weekday).
 
+## 2026-10-07: kids' routine chart + sky on the Weather page
+- Routines (user ask): 0042 routines + routine_progress, 0043 routine_pushed, 0044 atomic toggle_routine_step. Morning/Bedtime templates (editable: name, child, window, days, up to 8 picture steps from 15 icons). During its window the frame shows only the chart (pinned, like story mode; quiet hours don't hide it, but stay in force otherwise) and jumps to it once when the window opens; ticks from the phone redraw it (partial refresh, no push). Every day starts fresh. All done: Plum cheers ("Sweet dreams, Ava."). App: Kids tab (Routines | Stories).
+- QA: no P0; fixed P1 chart not staying on the frame and quiet hours switched off for all pages (now routine-only manifest), atomic ticks, newest-tap-wins on the phone, icon colours on done tiles, long titles, flash per tick, push error handling, "Tidy toys" icon.
+- Sky: sunrise added to the forecast; moon phase computed (lib/moon.ts) and drawn; pollen from Google Pollen API when GOOGLE_POLLEN_KEY is set (hidden otherwise). Bottom row: Wind, Humidity, UV, Air, [Pollen], Sun ↑↓, Moon.
+

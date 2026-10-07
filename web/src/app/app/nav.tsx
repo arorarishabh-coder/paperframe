@@ -10,7 +10,7 @@ const SECTIONS = [
   { href: "/app/portfolio", label: "Portfolio" },
   { href: "/app/news", label: "News" },
   { href: "/app/notes", label: "Notes" },
-  { href: "/app/story", label: "Story" },
+  { href: "/app/routines", label: "Kids", also: "/app/story" }, // routines + stories
   { href: "/app/settings", label: "Settings" },
 ];
 
@@ -19,7 +19,7 @@ export function Nav() {
   return (
     <nav className={styles.nav} aria-label="Sections">
       {SECTIONS.map((s) => {
-        const active = s.href === "/app" ? path === "/app" : path.startsWith(s.href);
+        const active = s.href === "/app" ? path === "/app" : path.startsWith(s.href) || ("also" in s && !!s.also && path.startsWith(s.also));
         return (
           <Link key={s.href} href={s.href} className={styles.navLink} aria-current={active ? "page" : undefined}>
             {s.label}

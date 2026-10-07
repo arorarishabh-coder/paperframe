@@ -1,0 +1,14 @@
+.tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--rule); }
+.tab { padding: 10px 14px; color: var(--ink-2); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; font-size: 16px; }
+.tab[aria-current="page"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 500; }
+
+/* Routine tiles: big and thumb-friendly; a done step is filled. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
+.tile { font: inherit; display: grid; justify-items: center; gap: 6px; padding: 14px 8px 12px; border: 1px solid var(--ink); border-radius: 16px; background: var(--paper); color: var(--ink); cursor: pointer; position: relative; min-height: 120px; }
+.tile[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.tile:active { transform: scale(0.98); }
+.star { position: absolute; top: 6px; right: 10px; font-size: 20px; }
+.stepRow { display: grid; grid-template-columns: 150px 1fr auto; gap: 8px; align-items: center; }
+@media (max-width: 520px) { .stepRow { grid-template-columns: 1fr 1fr; } }
+.days { display: flex; flex-wrap: wrap; gap: 6px; }
+.day { display: inline-flex; align-items: center; gap: 4px; font-size: 15px; }
