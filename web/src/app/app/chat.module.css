@@ -1,0 +1,21 @@
+/* Conversation threads (family notes ↔ household replies): calm, paper-toned bubbles. */
+.thread { display: grid; gap: 10px; padding: 4px 0; }
+.msg { display: grid; gap: 4px; max-width: min(78%, 460px); }
+.theirs { justify-self: start; }
+.mine { justify-self: end; text-align: right; }
+.bubble {
+  padding: 9px 13px;
+  border-radius: 16px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  line-height: 1.4;
+  text-align: left;
+}
+.mine .bubble { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.theirs .bubble { border-bottom-left-radius: 4px; }
+.mine .bubble { border-bottom-right-radius: 4px; }
+.meta { color: var(--ink-3); font-size: 13px; }
+.doodle { width: 100%; max-width: 250px; height: auto; border: 1px solid var(--rule); border-radius: 8px; background: #fff; display: block; }
+.replyRow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }

@@ -6,34 +6,75 @@ import { hashToken } from "@/lib/device/tokens";
 import { renderUser } from "@/lib/data/jobs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteDoodles, doodlePath, storeDoodle } from "@/lib/doodle";
+import { decryptToken, encryptToken } from "@/lib/data/oauth";
 
 export { DOODLE_H, DOODLE_W, AUTHOR_MAX, FAMILY_LIFETIMES, NOTE_LIFETIMES, NOTE_MAX, cleanNoteText, expiryFor, noteUntil, noteWhen, type NoteLifetime } from "./notes-text";
 
-/** A fresh family link token; only its hash is stored, so the link is shown once per reset. */
-export async function newFamilyLink(userId: string): Promise<string> {
+export type FamilyMember = { owner: string; memberId: string; name: string; visibleFrom: string | null };
+const MEMBER_NAME_MAX = 30;
+const TOKEN_RE = /^[A-Za-z0-9_-]{20,40}$/;
+
+/** A person who can post to this frame through their own link (Mom, Sam…). Returns their link token. */
+export async function addFamilyMember(userId: string, name: string): Promise<{ id: string; token: string }> {
+  const db = createAdminClient();
+  const { count } = await db.from("family_members").select("id", { count: "exact", head: true }).eq("user_id", userId);
+  if ((count ?? 0) >= 20) throw new NoteLinkError("That's the most people one frame can have.");
   const token = randomBytes(18).toString("base64url");
-  const { error } = await createAdminClient()
-    .from("note_links")
-    .upsert({ user_id: userId, token_hash: hashToken(token), created_at: new Date().toISOString() }, { onConflict: "user_id" });
-  if (error) throw new Error(`note link: ${error.message}`);
+  const { data, error } = await db
+    .from("family_members")
+    .insert({ user_id: userId, name: name.slice(0, MEMBER_NAME_MAX), token_hash: hashToken(token), token_enc: encryptToken(token) })
+    .select("id")
+    .single();
+  if (error || !data) throw new Error(`family member: ${error?.message}`);
+  return { id: data.id as string, token };
+}
+
+/** A new link for one person (the old one stops working). Also turns a switched-off link back on. */
+export async function newMemberLink(userId: string, memberId: string): Promise<string> {
+  const token = randomBytes(18).toString("base64url");
+  const { data, error } = await createAdminClient()
+    .from("family_members")
+    .update({ token_hash: hashToken(token), token_enc: encryptToken(token), revoked_at: null })
+    .eq("user_id", userId)
+    .eq("id", memberId)
+    .select("id");
+  if (error || !data?.length) throw new NoteLinkError("Couldn't find that person.");
   return token;
 }
 
-/** The frame owner behind a family link, or null if the link is unknown/replaced/off or the owner lost access. */
-export async function activeLinkOwner(token: unknown): Promise<string | null> {
-  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{20,40}$/.test(token)) return null;
-  const db = createAdminClient();
-  const { data } = await db.from("note_links").select("user_id").eq("token_hash", hashToken(token)).maybeSingle();
-  const owner = (data?.user_id as string | undefined) ?? null;
-  if (!owner) return null;
-  const { data: u } = await db.auth.admin.getUserById(owner);
-  return (await isAllowed(u.user?.email)) ? owner : null; // a link dies with its owner's access
+/** The person's current link token, for Copy / Share in the app (null when off or never stored). */
+export async function memberLinkToken(userId: string, memberId: string): Promise<string | null> {
+  const { data } = await createAdminClient().from("family_members").select("token_enc, revoked_at").eq("user_id", userId).eq("id", memberId).maybeSingle();
+  if (!data?.token_enc || data.revoked_at) return null;
+  try {
+    return decryptToken(data.token_enc as string);
+  } catch {
+    return null; // e.g. CALENDAR_TOKEN_KEY changed: a new link fixes it
+  }
 }
 
-export async function removeFamilyLink(userId: string) {
-  const { error } = await createAdminClient().from("note_links").delete().eq("user_id", userId);
-  if (error) throw new Error(`note link: ${error.message}`);
+/** Stop one person's link. Their conversation stays in the app. */
+export async function turnOffMemberLink(userId: string, memberId: string) {
+  const { error } = await createAdminClient()
+    .from("family_members")
+    .update({ token_hash: null, token_enc: null, revoked_at: new Date().toISOString() })
+    .eq("user_id", userId)
+    .eq("id", memberId);
+  if (error) throw new Error(`family member: ${error.message}`);
 }
+
+/** The person (and frame owner) behind a link, or null if unknown, turned off, or the owner lost access. */
+export async function activeMember(token: unknown): Promise<FamilyMember | null> {
+  if (typeof token !== "string" || !TOKEN_RE.test(token)) return null;
+  const db = createAdminClient();
+  const { data } = await db.from("family_members").select("id, user_id, name, visible_from").eq("token_hash", hashToken(token)).is("revoked_at", null).maybeSingle();
+  if (!data) return null;
+  const { data: u } = await db.auth.admin.getUserById(data.user_id as string);
+  if (!(await isAllowed(u.user?.email))) return null; // a link dies with its owner's access
+  return { owner: data.user_id as string, memberId: data.id as string, name: data.name as string, visibleFrom: (data.visible_from as string | null) ?? null };
+}
+
+export class NoteLinkError extends Error {}
 
 /**
  * After a new note: redraw the Notes page, then ask the frame to show it (Show on frame).
@@ -63,12 +104,12 @@ export const activeNotes = () => `expires_at.is.null,expires_at.gt.${new Date().
  * Store a note (text, drawing, or both) for `owner`. The drawing is uploaded first and removed again
  * if the row can't be written, so there are never orphan files or rows pointing at nothing.
  */
-export async function postNote(n: { owner: string; body: string; author: string | null; viaLink: boolean; expiresAt: string | null; doodle: Buffer | null }) {
+export async function postNote(n: { owner: string; body: string; author: string | null; viaLink: boolean; memberId?: string | null; expiresAt: string | null; doodle: Buffer | null }) {
   const db = createAdminClient();
   const id = randomUUID();
   const path = n.doodle ? doodlePath(n.owner, id) : null;
   if (path && n.doodle) await storeDoodle(path, n.doodle);
-  const { error } = await db.from("notes").insert({ id, user_id: n.owner, body: n.body, author: n.author, via_link: n.viaLink, expires_at: n.expiresAt, doodle_path: path });
+  const { error } = await db.from("notes").insert({ id, user_id: n.owner, body: n.body, author: n.author, via_link: n.viaLink, member_id: n.memberId ?? null, expires_at: n.expiresAt, doodle_path: path });
   if (error) {
     await deleteDoodles([path]);
     throw new Error(error.message);
@@ -77,7 +118,7 @@ export async function postNote(n: { owner: string; body: string; author: string 
   return id;
 }
 
-/** History is kept 90 days after a note leaves the frame, unless it's saved. */
+/** History is kept 90 days after a note leaves the frame, unless it's saved. Family conversations are kept. */
 export async function pruneNotes(owner: string) {
   const db = createAdminClient();
   const cutoff = new Date(Date.now() - 90 * 86_400_000).toISOString();
@@ -86,6 +127,7 @@ export async function pruneNotes(owner: string) {
     .select("id, doodle_path")
     .eq("user_id", owner)
     .eq("saved", false)
+    .is("member_id", null) // a person's messages are their conversation history (user ask 2026-10-06)
     .or(`removed_at.lt.${cutoff},expires_at.lt.${cutoff}`)
     .limit(200);
   if (!old?.length) return;

@@ -116,10 +116,11 @@ await check("a note can't point at another user's file", A, "insert into notes (
 await check("...nor be re-pointed later", A, "update notes set doodle_path = $1 where body = 'A note'", "error:23514", [`${B}/doodles/00000000-0000-4000-8000-0000000000d1.png`]);
 await check("A takes down + saves own note", A, "update notes set removed_at = now(), saved = true where user_id = $1", (g) => g.startsWith("ok:"), [A]);
 await check("B cannot save or restore A's notes", B, "update notes set saved = false, removed_at = null", "ok:0");
-await c.query("insert into note_links (user_id, token_hash) values ($1,'h-a')", [A]);
-await check("user cannot read family-link hashes", A, "select * from note_links", "error:42501");
-await check("anon cannot read family-link hashes", "anon", "select * from note_links", "error:42501");
-await check("user cannot mint a family link", A, "insert into note_links (user_id, token_hash) values ($1,'x')", "error:42501", [A]);
+await c.query("insert into family_members (user_id, name, token_hash, token_enc) values ($1,'Mom','h-a','v1.a.b.c')", [A]);
+await check("user cannot read family links (hashes or encrypted tokens)", A, "select * from family_members", "error:42501");
+await check("anon cannot read family links", "anon", "select * from family_members", "error:42501");
+await check("user cannot mint a family link", A, "insert into family_members (user_id, name, token_hash) values ($1,'X','x')", "error:42501", [A]);
+await check("a link that's off has no hash (and the other way round)", "admin", "insert into family_members (user_id, name, token_hash, revoked_at) values ($1,'Y','h-y', now())", "error:23514", [A]);
 await check("settings accept the notes page", A, "update settings set page_order = array['home','weather','photos','portfolio','news','notes'] where user_id=$1", "ok:1", [A]);
 await check("push_page accepts notes", "admin", "update devices set push_page='notes' where hw_id='hw-a'", "ok:1");
 console.log("-- places + commute (7.4)");

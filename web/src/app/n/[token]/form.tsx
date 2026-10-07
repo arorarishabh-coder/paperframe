@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { AUTHOR_MAX, FAMILY_LIFETIMES, NOTE_MAX } from "@/lib/notes-text";
-import { postViaLink, sentNoteStatus, type SentNote } from "./actions";
+import { FAMILY_LIFETIMES, NOTE_MAX } from "@/lib/notes-text";
+import { conversation, postViaLink, type ThreadNote } from "./actions";
+import { ChatThread } from "../../app/chat-thread";
 import {
   DoodlePad,
   ModeSwitch,
@@ -10,81 +11,45 @@ import {
 } from "../../app/doodle-pad";
 import ui from "../../app/ui.module.css";
 
-const NAME_KEY = "paperframe-note-name";
-const SENT_KEY = "paperframe-sent-notes"; // ids of notes this phone sent, for "seen" + replies
-
-function readSent(): string[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(SENT_KEY) ?? "[]");
-    return Array.isArray(v)
-      ? v.filter((x) => typeof x === "string").slice(0, 20)
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-/** The notes this phone sent: seen on the frame, and replies from the household (checked every 30 s). */
-function SentNotes({ token, version }: { token: string; version: number }) {
-  const [notes, setNotes] = useState<SentNote[]>([]);
+/** This person's whole conversation with the frame, from the server (checked every 30 s while visible). */
+function Conversation({ token, version }: { token: string; version: number }) {
+  const [notes, setNotes] = useState<ThreadNote[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let stop = false;
     const load = async () => {
-      const ids = readSent();
-      if (!ids.length) return;
-      const r = await sentNoteStatus({ token, ids });
-      if (!stop && r.notes) setNotes(r.notes);
+      const r = await conversation({ token });
+      if (stop) return;
+      if (r.notes) setNotes(r.notes);
+      setError(r.error ?? null); // e.g. the link was turned off while the page was open
     };
     load();
-    const t = setInterval(
-      () => document.visibilityState === "visible" && load(),
-      30000,
-    );
+    const t = setInterval(() => document.visibilityState === "visible" && load(), 30000);
     return () => {
       stop = true;
       clearInterval(t);
     };
   }, [token, version]);
-  if (!notes.length) return null;
+  if (error)
+    return (
+      <p className={ui.error} role="alert">
+        {error}
+      </p>
+    );
+  if (!notes?.length) return null;
   return (
     <section className={ui.card} aria-labelledby="sent-h">
       <h2 className={ui.cardTitle} id="sent-h">
-        Your recent notes
+        Your messages
       </h2>
-      <ul className={ui.list} aria-live="polite">
-        {notes.map((n) => (
-          <li
-            key={n.id}
-            className={ui.listRow}
-            style={{ display: "grid", gap: 4 }}
-          >
-            <span style={{ overflowWrap: "anywhere" }}>
-              {n.text || (n.drawing ? "A drawing" : "")}
-            </span>
-            <span
-              className={ui.fine}
-            >{`Sent ${n.when} · ${n.seen ? `on the frame since ${n.seen}` : "not on the frame yet"}`}</span>
-            {n.replies.map((r, i) => (
-              <span
-                key={i}
-                style={{ borderLeft: "2px solid var(--rule)", paddingLeft: 8 }}
-              >
-                <span
-                  className={ui.fine}
-                >{`${r.author ?? "Reply"} replied · ${r.when}: `}</span>
-                {r.body}
-              </span>
-            ))}
-          </li>
-        ))}
-      </ul>
+      <p className={ui.fine}>Replies from the family show up here. Keep this page (add it to your home screen) to come back to the conversation.</p>
+      <ChatThread messages={[...notes].reverse()} side="family" personName="you" />
     </section>
   );
 }
 
-export function FamilyNoteForm({ token }: { token: string }) {
+export function FamilyNoteForm({ token, name }: { token: string; name: string }) {
   const [body, setBody] = useState("");
-  const [author, setAuthor] = useState("");
   const [lifetime, setLifetime] = useState<string>("1d");
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
   const [pending, start] = useTransition();
@@ -94,33 +59,16 @@ export function FamilyNoteForm({ token }: { token: string }) {
   const pad = useRef<DoodlePadHandle>(null);
   const drawing = mode === "draw";
 
-  useEffect(() => {
-    try {
-      setAuthor(localStorage.getItem(NAME_KEY) ?? "");
-    } catch {}
-  }, []);
-
   function send(e: React.FormEvent) {
     e.preventDefault();
     start(async () => {
       const r = await postViaLink({
         token,
         body,
-        author,
         lifetime,
         doodle: drawing ? pad.current?.png() : null,
       });
       if (r.error) return setMsg({ error: r.error });
-      try {
-        localStorage.setItem(NAME_KEY, author);
-        if (r.id)
-          localStorage.setItem(
-            SENT_KEY,
-            JSON.stringify(
-              [r.id, ...readSent().filter((x) => x !== r.id)].slice(0, 20),
-            ),
-          );
-      } catch {}
       setSentVersion((v) => v + 1);
       setBody("");
       pad.current?.clear();
@@ -131,18 +79,7 @@ export function FamilyNoteForm({ token }: { token: string }) {
   return (
     <>
       <form onSubmit={send} className={ui.card} style={{ gap: 14 }}>
-        <label className={ui.field}>
-          <span className={ui.fieldLabel}>Your name</span>
-          <input
-            className={ui.input}
-            value={author}
-            maxLength={AUTHOR_MAX}
-            onChange={(e) => setAuthor(e.target.value)}
-            placeholder="Grandma"
-            required
-            autoComplete="nickname"
-          />
-        </label>
+        <p className={ui.fine}>{`Sending as ${name}`}</p>
         <ModeSwitch mode={mode} setMode={setMode} />
         <div hidden={!drawing}>
           <DoodlePad ref={pad} onChange={setBlank} />
@@ -186,7 +123,6 @@ export function FamilyNoteForm({ token }: { token: string }) {
             className={ui.btn}
             disabled={
               pending ||
-              !author.trim() ||
               (drawing ? blank && !body.trim() : !body.trim())
             }
           >
@@ -204,7 +140,7 @@ export function FamilyNoteForm({ token }: { token: string }) {
           ) : null}
         </div>
       </form>
-      <SentNotes token={token} version={sentVersion} />
+      <Conversation token={token} version={sentVersion} />
     </>
   );
 }

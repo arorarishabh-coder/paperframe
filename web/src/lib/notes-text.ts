@@ -51,3 +51,13 @@ export function noteWhen(created: string, timeZone: string, now = new Date()): s
   if (now.getTime() - at.getTime() < 6 * 86_400_000) return new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" }).format(at);
   return new Intl.DateTimeFormat("en-US", { timeZone, month: "short", day: "numeric" }).format(at);
 }
+
+/** A message time for conversation threads: "9:41 PM" today, "Mon 9:41 PM" this week, else "Oct 2, 9:41 PM". */
+export function chatWhen(created: string, timeZone: string, now = new Date()): string {
+  const at = new Date(created);
+  const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone }).format(d);
+  const time = new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).format(at);
+  if (day(at) === day(now)) return time;
+  if (now.getTime() - at.getTime() < 6 * 86_400_000) return `${new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" }).format(at)} ${time}`;
+  return `${new Intl.DateTimeFormat("en-US", { timeZone, month: "short", day: "numeric" }).format(at)}, ${time}`;
+}

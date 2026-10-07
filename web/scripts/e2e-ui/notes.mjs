@@ -1,4 +1,4 @@
-// Notes (7.2): post from the app, family link (no sign-in), link reset, remove, frame render + push.
+// Notes (7.2): post from the app, family links per person (no sign-in), conversations + replies, link reset, remove, frame render + push.
 // Creates a temporary account + frame and removes them. Screenshots go to web/out/e2e-notes-*.png.
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -100,27 +100,36 @@ try {
   check("the note is listed under On the frame", (await p.locator("li", { hasText: "Dinner at 7 leftovers in the fridge" }).count()) === 1);
   await p.screenshot({ path: SHOTS + "notes-desktop.png", fullPage: true });
 
-  // ---------- family link
-  await p.getByRole("button", { name: "Make a family link" }).click();
-  const link = await p.getByRole("textbox", { name: "Family link" }).inputValue();
-  check("family link shown once", /\/n\/[A-Za-z0-9_-]{20,40}$/.test(link), link);
+  // ---------- family: one link per person (0035)
+  const familyCard = p.locator("section", { has: p.getByRole("heading", { name: "Family", exact: true }) });
+  const addPerson = async (name) => {
+    await familyCard.getByLabel("Name of the person to add").fill(name);
+    await familyCard.getByRole("button", { name: "Add person" }).click();
+    const box = familyCard.getByRole("textbox", { name: `${name}'s link` });
+    await box.waitFor();
+    return box.inputValue();
+  };
+  const link = await addPerson("Grandma");
+  check("adding a person gives them their own link", /\/n\/[A-Za-z0-9_-]{20,40}$/.test(link), link);
+  const local = (l) => l.replace(/^https?:\/\/[^/]+/, BASE);
   const fam = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }); // no cookies: a family member's phone
   const fp = await fam.newPage();
   fp.on("pageerror", (e) => errs.push(e.message));
-  await fp.goto(link.replace(/^https?:\/\/[^/]+/, BASE), { waitUntil: "networkidle" });
-  check("family page opens without sign-in", (await fp.getByRole("heading", { name: "Leave a note" }).count()) === 1 && !fp.url().includes("/login"));
-  await fp.getByLabel("Your name").fill("Grandma");
+  fp.on("dialog", (d) => d.accept());
+  await fp.goto(local(link), { waitUntil: "networkidle" });
+  check("family page opens without sign-in and greets the person", (await fp.getByRole("heading", { name: "Leave a note" }).count()) === 1 && !fp.url().includes("/login") && (await fp.getByText(/Hi Grandma\./).count()) === 1);
+  check("the note is signed with their name (no name box)", (await fp.getByText("Sending as Grandma").count()) === 1 && (await fp.getByLabel("Your name").count()) === 0);
   await fp.getByLabel("Note", { exact: true }).fill("See you Sunday at 6!");
   await fp.getByRole("button", { name: "Send note" }).click();
-  await fp.getByRole("status").waitFor();
-  const { data: n2 } = await admin.from("notes").select("body, author, via_link").eq("user_id", owner.id).eq("via_link", true);
-  check("family note lands on the owner's frame", n2?.length === 1 && n2[0].author === "Grandma" && n2[0].body === "See you Sunday at 6!", JSON.stringify(n2));
+  await fp.getByRole("status").first().waitFor();
+  const { data: n2 } = await admin.from("notes").select("body, author, via_link, member_id").eq("user_id", owner.id).eq("via_link", true);
+  check("family note lands on the owner's frame, in Grandma's thread", n2?.length === 1 && n2[0].author === "Grandma" && n2[0].body === "See you Sunday at 6!" && !!n2[0].member_id, JSON.stringify(n2));
   check("family page: no horizontal overflow on a phone", (await fp.evaluate(() => document.documentElement.scrollWidth - innerWidth)) === 0);
 
-  // ---------- two-way notes: seen on the frame (no button), and a reply from the app
+  // ---------- two-way: seen on the frame (no button), and a reply to that message from the app
   await fp.reload({ waitUntil: "networkidle" });
-  await fp.getByRole("heading", { name: "Your recent notes" }).waitFor();
-  check("the sender's phone lists the note as not on the frame yet", (await fp.getByText(/not on the frame yet/).count()) >= 1);
+  await fp.getByRole("heading", { name: "Your messages" }).waitFor();
+  check("their page shows the conversation: not on the frame yet", (await fp.getByText(/not on the frame yet/).count()) >= 1);
   const { data: famNote } = await admin.from("notes").select("id, created_at").eq("user_id", owner.id).eq("body", "See you Sunday at 6!").single();
   await waitFor(async () => {
     const r = (await admin.from("rendered_pages").select("rendered_at").eq("user_id", owner.id).eq("page", "notes").maybeSingle()).data;
@@ -134,22 +143,46 @@ try {
   const seen = (await admin.from("notes").select("seen_at").eq("id", famNote.id).single()).data;
   check("showing the current Notes page marks the note seen (no button)", !!seen?.seen_at);
   await p.reload({ waitUntil: "networkidle" });
-  const item = p.locator("li", { hasText: "See you Sunday at 6!" });
-  check("the owner sees 'On the frame since'", (await item.getByText(/On the frame since/).count()) === 1);
-  await item.getByRole("button", { name: /^Reply to Grandma/ }).click();
-  await item.getByLabel("Reply to Grandma").fill("Can't wait! 🍰 Bring the pie");
-  await item.getByRole("button", { name: "Send reply" }).click();
-  await item.getByText(/Can't wait! Bring the pie/).waitFor();
-  check("the owner's reply is saved (emoji stripped)", (await admin.from("note_replies").select("body").eq("note_id", famNote.id)).data?.[0]?.body === "Can't wait! Bring the pie");
+  const messages = p.locator("section", { has: p.getByRole("heading", { name: "Messages" }) });
+  check("Messages has Grandma's thread", (await messages.getByText("Grandma", { exact: true }).count()) >= 1 && (await messages.getByText(/on the frame since/).count()) >= 1);
+  await messages.getByRole("button", { name: /^Reply to Grandma: See you Sunday/ }).click();
+  await messages.getByLabel("Reply to Grandma").fill("Can't wait! 🍰 Bring the pie");
+  await messages.getByRole("button", { name: "Send", exact: true }).click();
+  await messages.getByText(/Can't wait! Bring the pie/).waitFor();
+  check("the reply to that message is saved (emoji stripped)", (await admin.from("note_replies").select("body").eq("note_id", famNote.id)).data?.[0]?.body === "Can't wait! Bring the pie");
+  await p.screenshot({ path: SHOTS + "notes-messages.png", fullPage: true });
   await fp.reload({ waitUntil: "networkidle" });
   await fp.getByText(/Can't wait! Bring the pie/).waitFor({ timeout: 15000 });
-  check("the family member sees 'seen' and the reply on their link page", (await fp.getByText(/on the frame since/).count()) >= 1 && (await fp.getByText(/replied ·/).count()) === 1);
-  const other = await fam.newPage();
-  await other.goto(link.replace(/^https?:\/\/[^/]+/, BASE), { waitUntil: "networkidle" });
-  await other.evaluate(() => localStorage.setItem("paperframe-sent-notes", JSON.stringify(["00000000-0000-4000-8000-000000000000"])));
-  await other.reload({ waitUntil: "networkidle" });
-  check("a phone only sees the notes it sent (not every note on the frame)", (await other.getByText(/Your recent notes/).count()) === 0);
+  check("Grandma sees 'on the frame since' and the reply in her conversation", (await fp.getByText(/on the frame since/).count()) >= 1);
   await fp.screenshot({ path: SHOTS + "notes-family-twoway.png", fullPage: true });
+  const fp2 = await fam.newPage(); // a new phone / a lost tab: the conversation comes from the server
+  await fp2.goto(local(link), { waitUntil: "networkidle" });
+  const again = await fp2.getByText(/Can't wait! Bring the pie/).waitFor({ timeout: 15000 }).then(() => true, () => false);
+  check("opening the link on another phone shows the whole conversation", again);
+  await fp2.close();
+
+  // A second person: their own link and their own conversation only.
+  const samLink = await addPerson("Sam");
+  check("each person gets a different link", samLink !== link);
+  const sp = await fam.newPage();
+  await sp.goto(local(samLink), { waitUntil: "networkidle" });
+  await sp.getByLabel("Note", { exact: true }).fill("Sam here, hi!");
+  await sp.getByRole("button", { name: "Send note" }).click();
+  await sp.getByText("Sam here, hi!").last().waitFor({ timeout: 15000 }); // Sam's own conversation loaded
+  check("Sam sees his note but none of Grandma's messages", (await sp.getByText(/Hi Sam\./).count()) === 1 && (await sp.getByText(/See you Sunday/).count()) === 0 && (await sp.getByText(/Bring the pie/).count()) === 0);
+  await fp.reload({ waitUntil: "networkidle" });
+  await fp.getByText(/Bring the pie/).waitFor({ timeout: 15000 });
+  check("...and Grandma doesn't see Sam's", (await fp.getByText("Sam here, hi!").count()) === 0);
+  await sp.close();
+
+  // The link can't get lost: Copy shows the same link again after a reload.
+  await p.reload({ waitUntil: "networkidle" });
+  const gRow = familyCard.locator("li", { hasText: "Grandma" });
+  await gRow.getByRole("button", { name: "Copy link" }).click();
+  const box = gRow.getByRole("textbox", { name: "Grandma's link" });
+  await box.waitFor();
+  check("the owner can copy Grandma's link again any time", (await box.inputValue()) === link);
+
   await fp.getByRole("button", { name: "Draw", exact: true }).click();
   await scribble(fp);
   const posted = fp.waitForResponse((r) => r.request().method() === "POST");
@@ -171,18 +204,24 @@ try {
   await bad.goto(BASE + "/n/not-a-real-link-xxxxxxxxxxxx", { waitUntil: "networkidle" });
   check("an unknown link is refused", (await bad.getByText("This link no longer works").count()) === 1 && (await bad.getByRole("button", { name: "Send note" }).count()) === 0);
 
-  await p.getByRole("button", { name: "Make a new link" }).click();
-  await p.waitForFunction((old) => document.querySelector('input[aria-label="Family link"]')?.value !== old, link);
+  await gRow.getByRole("button", { name: "New link" }).click();
+  await p.waitForFunction((old) => document.querySelector(`input[aria-label="Grandma's link"]`)?.value !== old, link);
+  const renewed = await box.inputValue();
   await fp.getByLabel("Note", { exact: true }).fill("Old link test");
   await fp.getByRole("button", { name: "Send note" }).click();
   const refused = await fp.getByRole("alert").filter({ hasText: /\S/ }).first();
   await refused.waitFor();
   const { data: stale } = await admin.from("notes").select("id").eq("user_id", owner.id).eq("body", "Old link test");
   check("a replaced link stops working", (await refused.innerText()).includes("no longer works") && stale?.length === 0, await refused.innerText());
-  await p.getByRole("button", { name: "Turn off link" }).click();
-  await waitFor(async () => !(await admin.from("note_links").select("user_id").eq("user_id", owner.id).maybeSingle()).data, 10000);
-  await fp.reload({ waitUntil: "networkidle" });
-  check("a turned-off link stops working", (await fp.getByText("This link no longer works").count()) === 1);
+  const cur = await fam.newPage();
+  await cur.goto(local(renewed), { waitUntil: "networkidle" });
+  check("the new link works before it's turned off", (await cur.getByText(/Hi Grandma\./).count()) === 1);
+  await gRow.getByRole("button", { name: "Turn off" }).click();
+  await waitFor(async () => !!(await admin.from("family_members").select("revoked_at").eq("user_id", owner.id).eq("name", "Grandma").maybeSingle()).data?.revoked_at, 10000);
+  await cur.reload({ waitUntil: "networkidle" });
+  check("a turned-off link stops working", (await cur.getByText("This link no longer works").count()) === 1);
+  await p.reload({ waitUntil: "networkidle" });
+  check("the conversation stays after the link is off", (await messages.getByText(/Bring the pie/).count()) === 1);
   await fam.close();
 
   // ---------- draw from the app
@@ -264,7 +303,7 @@ try {
     await admin.auth.admin.deleteUser(id).catch(() => {});
   }
   await admin.from("allowed_emails").delete().in("email", emails);
-  await admin.from("rate_events").delete().or(`key.like.register:%,key.like.note-ip:%,key.like.note-link:%,${users.flatMap((u) => [`key.eq.claim:${u}`, `key.eq.push:${u}`]).join(",")}`);
+  await admin.from("rate_events").delete().or(`key.like.register:%,key.like.note-ip:%,key.like.note-link:%,key.like.note-token:%,key.like.note-status:%,${users.flatMap((u) => [`key.eq.claim:${u}`, `key.eq.push:${u}`]).join(",")}`);
   console.log(`\n${pass} passed, ${fail} failed · cleaned up ${users.length} test accounts, their notes, renders and frame`);
 }
 process.exitCode = fail ? 1 : 0;

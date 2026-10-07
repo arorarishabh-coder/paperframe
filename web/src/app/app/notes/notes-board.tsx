@@ -2,7 +2,8 @@
 
 import { useRef, useState, useTransition } from "react";
 import { AUTHOR_MAX, NOTE_LIFETIMES, NOTE_MAX } from "@/lib/notes-text";
-import { addNote, deleteNote, makeFamilyLink, removeNote, replyToNote, saveNote, showAgain, turnOffFamilyLink } from "./actions";
+import { addNote, deleteNote, removeNote, replyToNote, saveNote, showAgain } from "./actions";
+import { Family, Messages, type Person } from "./family";
 import { DoodlePad, ModeSwitch, type DoodlePadHandle } from "../doodle-pad";
 import ui from "../ui.module.css";
 
@@ -20,7 +21,9 @@ export type NoteRow = {
   replies: { body: string; author: string | null; when: string }[];
 };
 
-export function NotesBoard({ notes, history, defaultAuthor, hasLink }: { notes: NoteRow[]; history: NoteRow[]; defaultAuthor: string; hasLink: boolean }) {
+export type { Person };
+
+export function NotesBoard({ notes, history, defaultAuthor, people }: { notes: NoteRow[]; history: NoteRow[]; defaultAuthor: string; people: Person[] }) {
   const [mode, setMode] = useState<"write" | "draw">("write");
   const [body, setBody] = useState("");
   const [author, setAuthor] = useState(defaultAuthor);
@@ -108,6 +111,8 @@ export function NotesBoard({ notes, history, defaultAuthor, hasLink }: { notes: 
         </form>
       </section>
 
+      <Messages people={people} />
+
       <section className={ui.card} aria-labelledby="notes-h">
         <h2 className={ui.cardTitle} id="notes-h">
           On the frame
@@ -139,7 +144,7 @@ export function NotesBoard({ notes, history, defaultAuthor, hasLink }: { notes: 
         )}
       </section>
 
-      <FamilyLink hasLink={hasLink} />
+      <Family people={people} />
     </>
   );
 }
@@ -289,77 +294,5 @@ function PastItem({ note }: { note: NoteRow }) {
         </button>
       </div>
     </li>
-  );
-}
-
-function FamilyLink({ hasLink: initial }: { hasLink: boolean }) {
-  const [hasLink, setHasLink] = useState(initial);
-  const [link, setLink] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-
-  function make() {
-    if (hasLink && !link && !confirm("Make a new family link? The old link stops working.")) return;
-    start(async () => {
-      const r = await makeFamilyLink();
-      if (r.error || !r.data) return setError(r.error ?? "Couldn't make a link.");
-      setLink(`${window.location.origin}/n/${r.data.token}`);
-      setHasLink(true);
-      setCopied(false);
-    });
-  }
-
-  function turnOff() {
-    if (!confirm("Turn off the family link? It stops working right away.")) return;
-    start(async () => {
-      const r = await turnOffFamilyLink();
-      if (r.error) return setError(r.error);
-      setLink(null);
-      setHasLink(false);
-    });
-  }
-
-  return (
-    <section className={ui.card} aria-labelledby="family-h">
-      <h2 className={ui.cardTitle} id="family-h">
-        Family link
-      </h2>
-      <p className={ui.help}>
-        Anyone with this link can post a note to your frame, no sign-in needed. Share it only with family. For safety it&apos;s shown once; if it&apos;s lost or shared too widely, make a new
-        one and the old link stops working.
-      </p>
-      {link ? (
-        <div className={ui.row}>
-          <input className={ui.input} readOnly value={link} aria-label="Family link" onFocus={(e) => e.currentTarget.select()} style={{ flex: "1 1 260px" }} />
-          <button
-            type="button"
-            className={ui.btn}
-            onClick={async () => {
-              await navigator.clipboard.writeText(link).catch(() => {});
-              setCopied(true);
-            }}
-          >
-            {copied ? "Copied" : "Copy"}
-          </button>
-        </div>
-      ) : null}
-      <div className={ui.row}>
-        <button type="button" className={link ? ui.btnGhost : ui.btn} onClick={make} disabled={pending}>
-          {pending ? "Making…" : hasLink || link ? "Make a new link" : "Make a family link"}
-        </button>
-        {hasLink ? (
-          <button type="button" className={ui.btnGhost} onClick={turnOff} disabled={pending}>
-            Turn off link
-          </button>
-        ) : null}
-        {hasLink && !link ? <span className={ui.fine}>A link is active.</span> : null}
-        {error ? (
-          <span className={ui.error} role="alert">
-            {error}
-          </span>
-        ) : null}
-      </div>
-    </section>
   );
 }

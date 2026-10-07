@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { attempt, requireUser, UserError } from "@/lib/auth";
-import { AUTHOR_MAX, NOTE_MAX, cleanNoteText, expiryFor, newFamilyLink, postNote, removeFamilyLink, showNewNote } from "@/lib/notes";
+import { AUTHOR_MAX, NOTE_MAX, NoteLinkError, addFamilyMember, cleanNoteText, expiryFor, memberLinkToken, newMemberLink, postNote, showNewNote, turnOffMemberLink } from "@/lib/notes";
 import { cleanDoodle, deleteDoodles, DoodleError } from "@/lib/doodle";
 import { queueRender } from "@/lib/data/queue-render";
 
@@ -91,19 +91,57 @@ export async function deleteNote(id: unknown) {
   });
 }
 
-/** Turns the family link off: the old link stops working, nothing replaces it. */
-export async function turnOffFamilyLink() {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const memberId = (id: unknown) => {
+  if (typeof id !== "string" || !UUID.test(id)) throw new UserError("Unknown person.");
+  return id;
+};
+const wrap = async <T>(fn: () => Promise<T>) => {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof NoteLinkError) throw new UserError(e.message);
+    throw e;
+  }
+};
+
+/** Adds a person (Mom, Sam…) with their own family link; returns the link token to share. */
+export async function addFamilyPerson(name: unknown) {
   return attempt(async () => {
+    const clean = cleanNoteText(name, AUTHOR_MAX);
+    if (!clean) throw new UserError("Add their name (it signs their notes on the frame).");
     const { user } = await requireUser();
-    await removeFamilyLink(user.id);
+    const r = await wrap(() => addFamilyMember(user.id, clean));
     revalidatePath("/app/notes");
+    return r;
   });
 }
 
-/** Creates (or replaces) the family link. The token is returned once; only its hash is kept. */
-export async function makeFamilyLink() {
+/** The person's current link, to copy or share again (it's kept encrypted, so it can't get lost). */
+export async function familyPersonLink(id: unknown) {
   return attempt(async () => {
     const { user } = await requireUser();
-    return { token: await newFamilyLink(user.id) };
+    const token = await memberLinkToken(user.id, memberId(id));
+    if (!token) throw new UserError("This link can't be shown. Make a new link for them.");
+    return { token };
+  });
+}
+
+/** A new link for one person (if theirs was shared too widely): the old one stops working. */
+export async function newFamilyPersonLink(id: unknown) {
+  return attempt(async () => {
+    const { user } = await requireUser();
+    const token = await wrap(() => newMemberLink(user.id, memberId(id)));
+    revalidatePath("/app/notes");
+    return { token };
+  });
+}
+
+/** Turns one person's link off. Their conversation stays. */
+export async function turnOffFamilyPerson(id: unknown) {
+  return attempt(async () => {
+    const { user } = await requireUser();
+    await turnOffMemberLink(user.id, memberId(id));
+    revalidatePath("/app/notes");
   });
 }
