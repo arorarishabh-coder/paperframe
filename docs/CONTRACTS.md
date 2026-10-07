@@ -156,6 +156,7 @@ settings · devices · photos · caption_history · portfolio_lots · quotes · 
 - Manifest while a book is open: only the book, `auto_advance:false`, `quiet_hours:null`, `full_refresh_every:6`, `pinned` = current page, `config.story {seq, page, item_id, wait_url}`.
 - Frame 0.2.3: `StoryListener` (device/paperframe/story.py) holds `GET /api/device/story/wait?seq=N` (server checks every 300 ms, answers on a new seq or after ~25 s; 120/min per device); a new seq → event "story" → that page with a partial refresh (no SD write, no ack). MIN_POLL_SEC 10. Older frames get the book but follow turns only at check-ins (the app says so).
 - Check-ins: `poll_sec` 20 while `devices.fast_poll_until` (0038) is in the future (set for 15 min whenever the owner opens the Story screen), else 60.
+- Library (0039 `story_library`, owner-read, server-written, never deleted by the app): first/last read, times read, last page; Story tab = Library (cover, blurb, record, Read on the frame / Read here). Story pages are kept after End story and when switching books; `STORY_ART_VERSION` (render/story/parts.tsx) is in their hash and in the phone URLs. `/api/story/page/[id]/[n]` serves the frame's saved page or renders it.
 - App: Story tab. Phone turns at once (optimistic, taps merged, only the latest page is sent); Next/Back buttons, tap the picture (left third = back), swipe, arrow keys.
 
 ## Two-way notes (7.15, 2026-10-05)

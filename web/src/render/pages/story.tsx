@@ -1,6 +1,6 @@
 import { INK, Page, PAPER } from "../components";
 import type { PanelProfile } from "../profile";
-import { STORY_SW, STORY_VB } from "../story/plum";
+import { STORY_SW, STORY_VB } from "../story/parts";
 import { storyById } from "../story";
 import type { StoryData } from "../types";
 

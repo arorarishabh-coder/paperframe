@@ -218,3 +218,9 @@
 - QA (general-purpose reviewer as prd-qa): P1 fixed (story ids could be inherited object keys → `storyById`). P2 fixed: listener stop/restart race (per-thread stop flag + test), old book removed only after the switch, Enter/Space on the picture, Space scrolling/double turns, old frames told to update, 20 s check-ins only around story time, wait loop 300 ms, 7-tab mobile nav, pages matched by id, sequential page renders, network errors on turns.
 - Tests: device 109 passed; typecheck/lint/build clean; story rendered and inspected. **Not yet:** web e2e (test server off after low memory, needs the user's OK) and the on-glass test of 0.2.3 (needs the user's OK).
 
+## 2026-10-06: story 2 "Plum and the Tiny Seed" + Story library
+- User: "this story was amazing. Improvise one more story… keep a record of the stories on the phone app. Do not delete it."
+- Story 2 (12 pages + cover, original): Plum plants a seed; rain, sun, waiting ("Grow, little seed, grow!"), sprout, sunflower; shares with Little Bird from story 1; saves a seed. Shared drawings moved to render/story/parts.tsx (Plum, Little Bird, world, new garden parts).
+- Library: story_library (0039: first/last read, times read, last page), recorded on start, page turns (after the response) and "Read here". The Story tab lists every story with its record; "Read here" reads on the phone only. Ending a story keeps the book's pages; switching books keeps them too. STORY_ART_VERSION redraws kept pages after art changes.
+- QA (general-purpose reviewer as prd-qa): no P0/P1; fixed kept pages never getting art fixes, sunflower stem through the flower, on-the-fly page cost (reuse frame renders, immutable cache by art version), library count race, "Read here" unrecorded, seed on Plum's tail, last page shown.
+

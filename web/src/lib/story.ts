@@ -1,7 +1,9 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { after } from "next/server";
 import { renderPage } from "@/render";
 import { storyById } from "@/render/story";
+import { STORY_ART_VERSION } from "@/render/story/parts";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -25,14 +27,14 @@ export async function getStory(userId: string): Promise<StorySession | null> {
 
 /**
  * Render every page of the story for this user (skipping pages already drawn for it), one at a time.
- * Returns the ids of another book's pages, removed by the caller only after the switch.
+ * Other books' pages are kept (the manifest only lists the open book).
  */
-async function renderStory(userId: string, storyId: string): Promise<string[]> {
+async function renderStory(userId: string, storyId: string): Promise<void> {
   const story = storyById(storyId);
   if (!story) throw new Error("unknown story");
   const db = createAdminClient();
   const { data: have } = await db.from("rendered_pages").select("item_id, input_hash").eq("user_id", userId).eq("page", "story");
-  const hashOf = (page: number) => createHash("sha1").update(`story-v1:${storyId}:${page}:${JSON.stringify(story.pages[page].text)}`).digest("hex");
+  const hashOf = (page: number) => createHash("sha1").update(`story:${STORY_ART_VERSION}:${storyId}:${page}:${JSON.stringify(story.pages[page].text)}`).digest("hex");
   for (let page = 0; page < story.pages.length; page++) {
     const id = itemId(storyId, page);
     const hash = hashOf(page);
@@ -46,17 +48,6 @@ async function renderStory(userId: string, storyId: string): Promise<string[]> {
       .upsert({ user_id: userId, page: "story", item_id: id, image_path, etag, input_hash: hash, dirty: false, rendered_at: new Date().toISOString() }, { onConflict: "user_id,page,item_id" });
     if (error) throw new Error(`rendered_pages story/${id}: ${error.message}`);
   }
-  return (have ?? []).filter((h) => !h.item_id.startsWith(`${storyId}-`)).map((h) => h.item_id as string);
-}
-
-async function removeStoryRenders(userId: string, ids?: string[]) {
-  const db = createAdminClient();
-  let q = db.from("rendered_pages").select("item_id, image_path").eq("user_id", userId).eq("page", "story");
-  if (ids) q = q.in("item_id", ids);
-  const { data } = await q;
-  if (!data?.length) return;
-  await db.storage.from(BUCKET).remove(data.map((d) => d.image_path));
-  await db.from("rendered_pages").delete().eq("user_id", userId).eq("page", "story").in("item_id", data.map((d) => d.item_id));
 }
 
 /** Ask the frame to check in now (it picks up the book and opens it, or goes back to its pages). */
@@ -66,13 +57,13 @@ async function nudgeFrame(userId: string, page: "story" | null) {
 
 export async function startStory(userId: string, storyId: string): Promise<StorySession> {
   if (!storyById(storyId)) throw new Error("unknown story");
-  const otherBook = await renderStory(userId, storyId);
+  await renderStory(userId, storyId); // every book's pages are kept: switching back is instant
   const db = createAdminClient();
   const prev = await getStory(userId);
   const row = { user_id: userId, story_id: storyId, page: 0, seq: (prev?.seq ?? 0) + 1, started_at: new Date().toISOString(), updated_at: new Date().toISOString() };
   const { error } = await db.from("story_sessions").upsert(row, { onConflict: "user_id" });
   if (error) throw new Error(`story session: ${error.message}`);
-  if (otherBook.length) await removeStoryRenders(userId, otherBook); // after the switch: never a live session without pages
+  await noteRead(userId, storyId, 0, true).catch((e) => console.error("story record failed:", e));
   await nudgeFrame(userId, "story");
   return { ...row, frame_seen_at: prev?.frame_seen_at ?? null };
 }
@@ -90,13 +81,41 @@ export async function turnStory(userId: string, page: number): Promise<StorySess
     .select("user_id, story_id, page, seq, updated_at, frame_seen_at")
     .single();
   if (error) throw new Error(`story turn: ${error.message}`);
+  // The reading record is written after the answer: a page turn never waits for it.
+  after(() => noteRead(userId, s.story_id, next, false).catch((e) => console.error("story record failed:", e)));
   return data as StorySession;
 }
 
+/** Close the book on the frame. The book's pages and the library record stay (user: "do not delete it"). */
 export async function endStory(userId: string) {
   await createAdminClient().from("story_sessions").delete().eq("user_id", userId);
-  await removeStoryRenders(userId);
   await nudgeFrame(userId, null);
+}
+
+export type LibraryEntry = { story_id: string; first_read_at: string; last_read_at: string; times_read: number; last_page: number };
+
+/** The account's reading record, one row per story read. */
+export async function getLibrary(userId: string): Promise<LibraryEntry[]> {
+  const { data } = await createAdminClient().from("story_library").select("story_id, first_read_at, last_read_at, times_read, last_page").eq("user_id", userId);
+  return (data as LibraryEntry[] | null) ?? [];
+}
+
+/** Record a read: a new opening counts once; turning pages updates where the reader is. */
+export async function noteRead(userId: string, storyId: string, page: number, opened: boolean) {
+  const db = createAdminClient();
+  const now = new Date().toISOString();
+  const { data: row } = await db.from("story_library").select("times_read").eq("user_id", userId).eq("story_id", storyId).maybeSingle();
+  if (!row) {
+    const { error } = await db.from("story_library").insert({ user_id: userId, story_id: storyId, first_read_at: now, last_read_at: now, times_read: 1, last_page: page });
+    if (!error) return;
+    if (error.code !== "23505") throw new Error(`story library: ${error.message}`);
+    return noteRead(userId, storyId, page, opened); // a second start won the insert: count this one as an update
+  }
+  await db
+    .from("story_library")
+    .update({ last_read_at: now, last_page: page, ...(opened ? { times_read: (row.times_read as number) + 1 } : {}) })
+    .eq("user_id", userId)
+    .eq("story_id", storyId);
 }
 
 /**

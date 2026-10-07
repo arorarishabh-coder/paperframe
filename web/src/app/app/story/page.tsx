@@ -1,7 +1,9 @@
 import { requirePageUser } from "@/lib/auth";
-import { getStory, isLive } from "@/lib/story";
+import { getLibrary, getStory, isLive } from "@/lib/story";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { STORIES, storyById } from "@/render/story";
+import { STORY_ART_VERSION } from "@/render/story/parts";
+import { ensureSettings } from "@/lib/settings";
 import { StoryList, StoryReader } from "./reader";
 import ui from "../ui.module.css";
 
@@ -34,13 +36,29 @@ export default async function StoryPage() {
     );
   }
 
+  const library = await getLibrary(user.id);
+  const tz = (await ensureSettings(user.id)).timezone || "America/Chicago";
   return (
     <div className={ui.page}>
       <section>
         <h1 className={ui.title}>Story time</h1>
         <p className={ui.lede}>Read a picture book on the frame. Turn the pages from here, like a book: tap Next, tap the picture, or swipe.</p>
       </section>
-      <StoryList stories={Object.values(STORIES).map((s) => ({ id: s.id, title: s.title, pages: s.pages.length - 1 }))} />
+      <StoryList
+        artVersion={STORY_ART_VERSION}
+        stories={Object.values(STORIES).map((s) => {
+          const rec = library.find((l) => l.story_id === s.id);
+          return {
+            id: s.id,
+            title: s.title,
+            blurb: s.blurb,
+            pages: s.pages.length - 1,
+            timesRead: rec?.times_read ?? 0,
+            lastRead: rec ? new Date(rec.last_read_at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: tz }) : null,
+            lastPage: rec?.last_page ?? 0,
+          };
+        })}
+      />
     </div>
   );
 }

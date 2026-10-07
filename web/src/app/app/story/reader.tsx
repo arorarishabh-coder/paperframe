@@ -2,41 +2,58 @@
 /* eslint-disable @next/next/no-img-element -- exact panel PNGs */
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { endStoryAction, startStoryAction, storyStatusAction, turnStoryAction } from "./actions";
 import ui from "../ui.module.css";
 import styles from "./story.module.css";
 
-export function StoryList({ stories }: { stories: { id: string; title: string; pages: number }[] }) {
+export type LibraryCard = { id: string; title: string; blurb: string; pages: number; timesRead: number; lastRead: string | null; lastPage: number };
+
+/** The library: every story, with the household's reading record. Nothing here is ever removed. */
+export function StoryList({ stories, artVersion }: { stories: LibraryCard[]; artVersion: string }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [, start] = useTransition();
   return (
     <section className={ui.card} aria-labelledby="stories-h">
       <h2 className={ui.cardTitle} id="stories-h">
-        Stories
+        Library
       </h2>
       <ul className={styles.list}>
         {stories.map((s) => (
           <li key={s.id} className={styles.book}>
-            <img src={`/api/story/cover/${s.id}`} alt={`Cover of ${s.title}`} width={800} height={480} className={styles.cover} />
+            <img src={`/api/story/page/${s.id}/0?v=${artVersion}`} alt={`Cover of ${s.title}`} width={800} height={480} className={styles.cover} />
             <div className={styles.bookInfo}>
               <strong>{s.title}</strong>
-              <span className={ui.fine}>{`${s.pages} pages · ages 2–5`}</span>
-              <button
-                type="button"
-                className={ui.btn}
-                disabled={pending}
-                onClick={() =>
-                  start(async () => {
-                    const r = await startStoryAction(s.id);
-                    if (r.error) return setError(r.error);
-                    router.refresh();
-                  })
-                }
-              >
-                {pending ? "Getting the book ready…" : "Read on the frame"}
-              </button>
+              <span className={ui.help}>{s.blurb}</span>
+              <span className={ui.fine}>
+                {`${s.pages} pages · ages 2–5 · `}
+                {s.timesRead ? `read ${s.timesRead === 1 ? "once" : `${s.timesRead} times`}${s.lastRead ? `, last ${s.lastRead}` : ""}` : "new"}
+                {s.timesRead && s.lastPage > 0 && s.lastPage < s.pages ? ` · stopped at page ${s.lastPage}` : ""}
+              </span>
+              <div className={ui.row}>
+                <button
+                  type="button"
+                  className={ui.btn}
+                  disabled={!!busy}
+                  onClick={() =>
+                    start(async () => {
+                      setBusy(s.id);
+                      const r = await startStoryAction(s.id);
+                      setBusy(null);
+                      if (r.error) return setError(r.error);
+                      router.refresh();
+                    })
+                  }
+                >
+                  {busy === s.id ? "Getting the book ready…" : "Read on the frame"}
+                </button>
+                <Link className={ui.btnGhost} style={{ textDecoration: "none" }} href={`/app/story/${s.id}`}>
+                  Read here
+                </Link>
+              </div>
             </div>
           </li>
         ))}
@@ -55,7 +72,8 @@ export function StoryList({ stories }: { stories: { id: string; title: string; p
  * in the background, and the frame, which already has every page, flips within about a second.
  * Taps made faster than the network are merged: only the latest page is sent.
  */
-export function StoryReader({ title, pages, startPage, instant }: { title: string; pages: string[]; startPage: number; instant: boolean }) {
+export function StoryReader({ title, pages, startPage, instant, mode = "frame" }: { title: string; pages: string[]; startPage: number; instant: boolean; mode?: "frame" | "phone" }) {
+  const onFrameMode = mode === "frame";
   const router = useRouter();
   const last = pages.length - 1;
   const [page, setPage] = useState(startPage);
@@ -91,9 +109,9 @@ export function StoryReader({ title, pages, startPage, instant }: { title: strin
       if (next === wanted.current) return;
       wanted.current = next;
       setPage(next);
-      void flush();
+      if (onFrameMode) void flush(); // "Read here": the phone only
     },
-    [last, flush],
+    [last, flush, onFrameMode],
   );
 
   // Preload every page so the phone never waits either.
@@ -118,6 +136,7 @@ export function StoryReader({ title, pages, startPage, instant }: { title: strin
   }, [go]);
 
   useEffect(() => {
+    if (!onFrameMode) return;
     let stop = false;
     const check = async () => {
       const r = await storyStatusAction();
@@ -131,14 +150,16 @@ export function StoryReader({ title, pages, startPage, instant }: { title: strin
       stop = true;
       clearInterval(t);
     };
-  }, [router]);
+  }, [router, onFrameMode]);
 
   return (
     <section className={styles.reader} aria-label={title}>
       <div className={styles.head}>
         <h1 className={styles.title}>{title}</h1>
         <span className={ui.fine} role="status">
-          {!instant
+          {!onFrameMode
+            ? "Reading here (the frame keeps its pages)"
+            : !instant
             ? "Update the frame (Settings → Manage frame) for instant page turns; until then it follows every half minute"
             : onFrame === null
               ? ""
@@ -189,7 +210,13 @@ export function StoryReader({ title, pages, startPage, instant }: { title: strin
         <button type="button" className={ui.link} onClick={() => go(0)} disabled={page === 0}>
           Back to the cover
         </button>
-        <EndStory />
+        {onFrameMode ? (
+          <EndStory />
+        ) : (
+          <Link className={ui.btnGhost} style={{ textDecoration: "none" }} href="/app/story">
+            Back to the library
+          </Link>
+        )}
       </div>
     </section>
   );
