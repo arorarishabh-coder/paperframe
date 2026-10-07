@@ -11,9 +11,10 @@ import { refreshQuotes } from "./markets";
 import { refreshNews } from "./news";
 import { jumpToRoutine, listRoutines } from "@/lib/routines";
 import { refreshSchwab, SCHWAB_EVERY_MIN, SCHWAB_MARKET_EVERY_MIN } from "./schwab";
+import { anyLive, refreshSports } from "./sports";
 import { refreshAllWeather } from "./weather";
 
-export type JobName = "weather" | "schwab" | "quotes" | "news" | "captions" | "commute" | "calendar" | "mail" | "render";
+export type JobName = "weather" | "schwab" | "quotes" | "sports" | "news" | "captions" | "commute" | "calendar" | "mail" | "render";
 type JobRun = { job: string; last_run_at: string | null; last_ok_at: string | null };
 /** Limit a run to one user's data (manual refresh buttons, the live test). News is shared and never scoped. */
 export type Scope = { userId?: string };
@@ -186,6 +187,9 @@ export async function tick(force: JobName[] = [], scope: Scope = {}) {
           return quotesDue(last);
         case "news":
           return minutesSince(last?.last_run_at) >= 20;
+        case "sports":
+          // Every 15 min; every 5 (each tick) while a followed team is playing.
+          return minutesSince(last?.last_run_at) >= ((await anyLive()) ? 4 : 14);
         case "commute":
           return minutesSince(last?.last_run_at) >= COMMUTE_EVERY_MIN - 1;
         case "calendar":
@@ -203,6 +207,7 @@ export async function tick(force: JobName[] = [], scope: Scope = {}) {
     // Schwab first: newly bought tickers then get prices in the same run.
     if (await due("schwab")) results.push(await record("schwab", () => refreshSchwab({ userId: scope.userId }), scoped));
     if (await due("quotes")) results.push(await record("quotes", () => refreshQuotes({ userId: scope.userId }), scoped));
+    if (await due("sports")) results.push(await record("sports", () => refreshSports({ userId: scope.userId }), scoped));
     if (await due("news")) results.push(await record("news", () => refreshNews(), scoped));
     if (await due("calendar")) results.push(await record("calendar", () => refreshCalendars({ userId: scope.userId }), scoped));
     if (await due("mail")) results.push(await record("mail", () => refreshMailTasks({ userId: scope.userId }), scoped));

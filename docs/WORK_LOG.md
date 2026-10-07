@@ -235,3 +235,8 @@
 - QA: no P0; fixed P1 chart not staying on the frame and quiet hours switched off for all pages (now routine-only manifest), atomic ticks, newest-tap-wins on the phone, icon colours on done tiles, long titles, flash per tick, push error handling, "Tidy toys" icon.
 - Sky: sunrise added to the forecast; moon phase computed (lib/moon.ts) and drawn; pollen from Google Pollen API when GOOGLE_POLLEN_KEY is set (hidden otherwise). Bottom row: Wind, Humidity, UV, Air, [Pollen], Sun ↑↓, Moon.
 
+## 2026-10-07: Sports page (ESPN public feed)
+- User picked US major leagues, college, soccer and cricket, source ESPN's public feed. 0045: settings.sports_teams (≤6), shared sports_cache, "sports" page after Portfolio. lib/data/sports-feed.ts (per-team schedule + team record/next event, regular-season fallback; cricket by name from the score panel), job every 15 min / 5 while a followed team is live, Settings → Sports picker, frame page with W/L/T badges, LIVE, next game + TV.
+- QA: no P0; fixed P1 e2e page list, cricket winners sent as strings and Tests at stumps counted live, stale live rows keeping the 5-minute pace; P2 postponed games as "T 0–0", soccer live matches never seen, long lines (whole parts dropped, never "…"), league-switch race in the picker, slow save (parallel fetches); P3 redraws on clock-only changes (period only), shoot-out wins, delayed starts.
+- Limit: cricket shows only teams in a series that's on now (ESPN's free feed lists no future cricket fixtures).
+

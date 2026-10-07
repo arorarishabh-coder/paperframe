@@ -11,7 +11,7 @@ import { ensureRendered, type RenderedItem } from "./render-store";
 import { getStory, isLive, storyItemId } from "@/lib/story";
 import { activeRoutine, listRoutines } from "@/lib/routines";
 
-const PAGE_TYPES: PageType[] = ["morning", "agenda", "day", "home", "world", "weather", "photos", "portfolio", "news", "notes", "commute", "reminders"];
+const PAGE_TYPES: PageType[] = ["morning", "agenda", "day", "home", "world", "weather", "photos", "portfolio", "sports", "news", "notes", "commute", "reminders"];
 const hhmm = (t: string | null) => (t ? t.slice(0, 5) : null);
 const STALE_MS = 10 * 60 * 1000;
 

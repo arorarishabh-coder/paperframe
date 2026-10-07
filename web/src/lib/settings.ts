@@ -24,6 +24,7 @@ export type Settings = {
   recycling_day: number | null;
   recycling_every: number;
   recycling_anchor: string | null;
+  sports_teams: unknown; // [{league, id?, name, abbr}], validated by cleanTeams
 };
 
 /** Every user gets a settings row with the schema defaults the first time we see them. Idempotent. */

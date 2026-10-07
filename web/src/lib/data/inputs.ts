@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { RenderInput } from "@/render";
-import type { AgendaData, DayData, WorldData, Clock, CommuteData, HomeData, MorningData, NewsData, NotesData, Now, PageType, PortfolioData, RemindersData } from "@/render/types";
+import type { AgendaData, DayData, WorldData, Clock, CommuteData, HomeData, MorningData, NewsData, NotesData, Now, PageType, PortfolioData, RemindersData, SportsData } from "@/render/types";
 import { noteWhen } from "@/lib/notes-text";
 import { cleanWorldClocks, worldPlace } from "@/lib/world-clocks";
 import { loadDoodle } from "@/lib/doodle";
@@ -15,6 +15,7 @@ import { ensurePanel } from "./photo-panel";
 import { getSchwabLink, schwabFrameNote, schwabStatus } from "./schwab";
 import { binsOn } from "@/lib/bins";
 import { activeRoutine, doneToday, listRoutines, localParts, routineData, routineHash } from "@/lib/routines";
+import { cleanTeams, loadSnapshots } from "./sports";
 import { describeWeather } from "@/render/weather-codes";
 import { PORTFOLIO_ROWS } from "@/render/pages/portfolio";
 
@@ -22,7 +23,7 @@ import { PORTFOLIO_ROWS } from "@/render/pages/portfolio";
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r22"; // r22: trash/recycling icons on the Agenda; portfolio from Schwab numbers
+const RENDER_VERSION = "r23"; // r23: Sports page; trash/recycling icons; portfolio from Schwab numbers
 
 /** The morning briefing is on the frame from 5 AM until 9 AM, local time (7.6). */
 const MORNING_FROM = 5;
@@ -532,6 +533,44 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
       hash: fingerprint({ ...data, weather: drawnNow, clock: dateKey }),
       build: async () => ({ type: "morning", data }),
     });
+  }
+
+  // ---------------------------------------------------------------- sports (followed teams)
+  const followed = cleanTeams(s.sports_teams);
+  if (followed.length) {
+    const snaps = await loadSnapshots(followed);
+    const tz = s.timezone;
+    const dayKey = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(iso));
+    const time = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+    const today = dayKey(new Date().toISOString());
+    const tomorrow = dayKey(new Date(Date.now() + 86400e3).toISOString());
+    const day = (iso: string) => {
+      const k = dayKey(iso);
+      const ms = new Date(iso).getTime() - Date.now();
+      if (k === today) return "Today";
+      if (k === tomorrow) return "Tomorrow";
+      if (Math.abs(ms) < 6 * 86400e3) return new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short" }).format(new Date(iso));
+      return new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" }).format(new Date(iso));
+    };
+    const where = (g: { home: boolean; opp: string }) => `${g.home ? "vs" : "at"} ${g.opp}`;
+    // The game clock changes every few minutes; the period alone keeps redraws to score changes.
+    const period = (d: string) => d.replace(/\s*-?\s*\d{1,2}:\d{2}\s*$/, "").replace(/\s*\d{1,3}'\+?\d*'?$/, "").trim();
+    // Join parts with " · " while they fit (about `max` characters); later parts are dropped whole.
+    const fitLine = (parts: string[], max: number) =>
+      parts.filter(Boolean).reduce((acc, p) => (!acc ? p.slice(0, max + 8) : `${acc} · ${p}`.length <= max ? `${acc} · ${p}` : acc), "");
+    const data: SportsData = {
+      updated: `Updated ${time(new Date().toISOString())}`,
+      teams: snaps.map((t) => ({
+        abbr: t.abbr,
+        name: t.name.split(" ").reduce((acc, w) => (!acc ? w : `${acc} ${w}`.length <= 22 ? `${acc} ${w}` : acc), ""), // whole words only
+        record: t.record,
+        live: t.live ? fitLine([`${t.abbr} ${t.live.us}–${t.live.them} ${t.live.opp}`, period(t.live.detail)], 30) : null,
+        last: t.last ? { result: t.last.result, text: fitLine([`${t.last.us}–${t.last.them} ${where(t.last)}`, day(t.last.when)], 30) } : null,
+        next: t.next ? fitLine([`Next: ${day(t.next.when)} ${time(t.next.when)} ${where(t.next)}`, t.next.tv ?? ""], 34) : null,
+      })),
+    };
+    // Fingerprint without the "updated" time: the page redraws when a score or schedule changes.
+    items.push({ page: "sports", item_id: "sports", hash: fingerprint({ teams: data.teams, dateKey }), build: async () => ({ type: "sports", data }) });
   }
 
   // ---------------------------------------------------------------- kids' routine (only during its window)

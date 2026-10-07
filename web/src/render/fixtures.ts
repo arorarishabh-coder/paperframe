@@ -154,6 +154,20 @@ export function sampleInputs(): Record<string, RenderInput> {
         ],
       },
     },
+    sports: {
+      type: "sports",
+      data: {
+        updated: "Updated 4:10 PM",
+        teams: [
+          { abbr: "DAL", name: "Dallas Cowboys", record: "2-2", live: null, last: { result: "W", text: "34–30 at HOU · Sun" }, next: "Next: Thu 7:15 PM vs TB · Prime Video" },
+          { abbr: "DAL", name: "Dallas Mavericks", record: "0-0", live: "DAL 58–61 HOU · 3rd Qtr", last: null, next: null },
+          { abbr: "TEX", name: "Texas Rangers", record: "80-82", live: null, last: { result: "L", text: "4–6 at MIN · Sep 27" }, next: null },
+          { abbr: "ARS", name: "Arsenal", record: "4-0-1", live: null, last: { result: "L", text: "0–3 at BHA · Sep 19" }, next: "Next: Sat 6:30 AM vs LEE · USA Net" },
+          { abbr: "IND", name: "India", record: null, live: null, last: null, next: null },
+          { abbr: "DAL", name: "Dallas Stars", record: "1-0-0", live: null, last: { result: "W", text: "4–2 vs COL · Tue" }, next: "Next: Today 7:00 PM at CHI · ESPN+" },
+        ],
+      },
+    },
     routine: {
       type: "routine",
       data: {

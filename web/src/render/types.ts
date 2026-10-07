@@ -1,4 +1,10 @@
-export type PageType = "morning" | "agenda" | "day" | "home" | "world" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders" | "story" | "routine";
+export type PageType = "morning" | "agenda" | "day" | "home" | "world" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders" | "story" | "routine" | "sports";
+
+/** Sports: followed teams, already worded for the frame (2026-10-07). */
+export type SportsData = {
+  updated: string; // "Updated 4:10 PM"
+  teams: { abbr: string; name: string; record: string | null; live: string | null; last: { result: "W" | "L" | "T" | ""; text: string } | null; next: string | null }[];
+};
 
 /** Kids' routine chart: picture steps ticked from the phone (2026-10-07). */
 export type RoutineData = {

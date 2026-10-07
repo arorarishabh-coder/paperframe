@@ -93,7 +93,7 @@ try {
   const { data: s } = await admin.from("settings").select("*").eq("user_id", uid).single();
   check("DB: city + coordinates + timezone", s.city === firstPlace && s.lat && s.lon && s.timezone === "America/Chicago", `${s.city} | ${s.lat},${s.lon} | ${s.timezone}`);
   check("DB: units metric", s.units === "metric");
-  check("DB: photos moved above weather", s.page_order.join(",") === "morning,agenda,day,home,world,photos,weather,portfolio,news,notes,commute,reminders", s.page_order.join(","));
+  check("DB: photos moved above weather", s.page_order.join(",") === "morning,agenda,day,home,world,photos,weather,portfolio,sports,news,notes,commute,reminders", s.page_order.join(","));
   check("DB: Briefing disabled", !s.pages_enabled.includes("news"));
   check("DB: photo interval 5 min", s.photo_interval_sec === 300);
   check("DB: quiet hours 22:00–06:30", s.quiet_start?.startsWith("22:00") && s.quiet_end?.startsWith("06:30"));
@@ -186,7 +186,7 @@ try {
   if (friendId) await admin.auth.admin.deleteUser(friendId).catch(() => {});
   await admin.from("allowed_emails").delete().in("email", [FRIEND, email]); // the test admin is auto-added as an owner
   await admin.auth.admin.deleteUser(uid).catch(() => {});
-  for (const page of ["morning", "agenda", "day", "home", "world", "weather", "photos", "portfolio", "news", "notes", "commute", "reminders"]) {
+  for (const page of ["morning", "agenda", "day", "home", "world", "weather", "photos", "portfolio", "sports", "news", "notes", "commute", "reminders"]) {
     const { data } = await admin.storage.from("renders").list(`${uid}/${page}`);
     if (data?.length) await admin.storage.from("renders").remove(data.map((f) => `${uid}/${page}/${f.name}`));
   }

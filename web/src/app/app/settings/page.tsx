@@ -13,6 +13,8 @@ import { listCalendars } from "@/lib/data/remote-calendars";
 import { ConnectedCard, type AccountStatus } from "./connected-card";
 import { WorldClockCard } from "./world-card";
 import { BinsCard } from "./bins-card";
+import { SportsCard } from "./sports-card";
+import { cleanTeams } from "@/lib/data/sports-feed";
 import { cleanWorldClocks } from "@/lib/world-clocks";
 import ui from "../ui.module.css";
 
@@ -121,6 +123,7 @@ export default async function SettingsPage() {
       />
       <ConnectedCard accounts={accounts} mailStatus={mailStatus} />
       <WorldClockCard initial={cleanWorldClocks(s.world_clocks)} />
+      <SportsCard initial={cleanTeams(s.sports_teams)} />
       <BinsCard initial={{ trash_day: s.trash_day ?? null, recycling_day: s.recycling_day ?? null, recycling_every: s.recycling_every === 2 ? 2 : 1, recycling_anchor: s.recycling_anchor ?? null }} />
       <PlacesCard home={home} places={placeStatus} connected={routesConfigured()} />
       <IphoneCard status={iphone} />
