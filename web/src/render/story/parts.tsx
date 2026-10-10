@@ -270,3 +270,75 @@ export const Snail = ({ x }: { x: number }) => (
   </g>
 );
 
+
+// ---------------------------------------------------------------- night (story 3)
+/** A five-point star, solid, (x, y) its middle; a small sparkle around it when `twinkle`. */
+export const Star = ({ x, y, r = 6, twinkle = false }: { x: number; y: number; r?: number; twinkle?: boolean }) => {
+  const pts = Array.from({ length: 10 }, (_, i) => {
+    const a = ((i * 36 - 90) * Math.PI) / 180;
+    const rr = i % 2 ? r * 0.45 : r;
+    return `${(x + Math.cos(a) * rr).toFixed(1)} ${(y + Math.sin(a) * rr).toFixed(1)}`;
+  });
+  return (
+    <g>
+      <path d={`M${pts.join(" L")} Z`} fill={INK} strokeWidth={SW * 0.6} />
+      {twinkle ? <path d={`M${x - r - 4} ${y} h-4 M${x + r + 4} ${y} h4 M${x} ${y + r + 3} v4`} strokeWidth={SW * 0.8} /> : null}
+    </g>
+  );
+};
+/** A tiny dot star, for a sky full of them. */
+export const Speck = ({ x, y }: { x: number; y: number }) => <circle cx={x} cy={y} r="1.3" fill={INK} stroke="none" />;
+/** A crescent moon with a sleepy smile. */
+export const Moon = ({ x, y, r = 18 }: { x: number; y: number; r?: number }) => (
+  <g>
+    <path d={`M${x + r * 0.2} ${y - r} A${r} ${r} 0 1 0 ${x + r * 0.2} ${y + r} A${r * 1.25} ${r * 1.25} 0 0 1 ${x + r * 0.2} ${y - r} Z`} fill={PAPER} />
+    <path d={`M${x - r * 0.68} ${y - r * 0.14} q${r * 0.1} ${r * 0.1} ${r * 0.2} 0 M${x - r * 0.68} ${y + r * 0.26} q${r * 0.1} ${r * 0.12} ${r * 0.22} 0`} strokeWidth={SW * 0.8} />
+  </g>
+);
+/** The sun going down: half a sun on the ground line, rays upward. */
+export const Sunset = ({ x, r = 16 }: { x: number; r?: number }) => (
+  <g>
+    <path d={`M${x - r} ${GROUND} A${r} ${r} 0 0 1 ${x + r} ${GROUND}`} fill={PAPER} />
+    <path d={[200, 235, 270, 305, 340].map((a) => { const c = Math.cos((a * Math.PI) / 180), d = Math.sin((a * Math.PI) / 180); return `M${(x + c * (r + 5)).toFixed(1)} ${(GROUND + d * (r + 5)).toFixed(1)} L${(x + c * (r + 11)).toFixed(1)} ${(GROUND + d * (r + 11)).toFixed(1)}`; }).join(" ")} />
+    <path d={`M${x - 6} ${GROUND - 8} q2 2 4 0 M${x + 2} ${GROUND - 8} q2 2 4 0`} />
+  </g>
+);
+/** A gentle round hill (dot texture), standing on the ground line. */
+export const Hill = ({ x, w = 150, h = 34 }: { x: number; w?: number; h?: number }) => (
+  <path d={`M${x - w / 2} ${GROUND} Q${x} ${GROUND - h * 2} ${x + w / 2} ${GROUND}`} fill="url(#dots)" />
+);
+/** The pond from story 1 (an oval of dots), (x0, x1) its ends. */
+export const Pond = ({ x0, x1 }: { x0: number; x1: number }) => (
+  <g>
+    <path d={`M${x0} ${GROUND - 2} a${(x1 - x0) / 2} 9 0 0 1 ${x1 - x0} 0 a${(x1 - x0) / 2} 9 0 0 1 ${x0 - x1} 0 z`} fill="url(#dots)" />
+    <path d={`M8 ${GROUND} H${x0} M${x1} ${GROUND} H392`} />
+  </g>
+);
+/** "z z Z": someone is asleep. (x, y) the first little z. */
+export const Zzz = ({ x, y }: { x: number; y: number }) => (
+  <path d={`M${x} ${y} h5 l-5 6 h5 M${x + 9} ${y - 9} h7 l-7 8 h7 M${x + 21} ${y - 22} h9 l-9 11 h9`} />
+);
+/**
+ * Plum asleep, curled up like a loaf: body, head resting at one end, eyes shut, tail wrapped round.
+ * (x, y) = middle of the body on the ground. `blanket` lays a leaf over her.
+ */
+export function SleepingCat({ x, y = GROUND, k = 1, blanket = false }: { x: number; y?: number; k?: number; blanket?: boolean }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${k})`} strokeWidth={SW / k}>
+      <path d="M-34 0 C-38 -22 -14 -32 6 -30 C26 -28 38 -16 36 0 Z" fill={PAPER} />
+      <path d="M35 -8 C46 -12 46 -26 34 -26 C30 -26 30 -21 33 -21" />
+      <path d="M-36 -28 L-38 -44 L-28 -34 M-18 -34 L-8 -44 L-11 -29" />
+      <circle cx="-23" cy="-18" r="16" fill={PAPER} />
+      <path d="M-31 -18 Q-28 -15 -25 -18 M-19 -18 Q-16 -15 -13 -18" />
+      <path d="M-23.5 -12 L-20.5 -12 L-22 -10 Z" fill={INK} />
+      <path d="M-22 -10 Q-24 -7 -26 -8 M-22 -10 Q-20 -7 -18 -8" />
+      <path d="M-34 -13 L-45 -15 M-34 -10 L-44 -8 M-12 -13 L-2 -15 M-12 -10 L-2 -8" />
+      {blanket ? (
+        <g>
+          <path d="M-8 -6 Q4 -40 40 -14 Q18 2 -8 -6 Z" fill="url(#hatch)" />
+          <path d="M-12 -4 L34 -16" />
+        </g>
+      ) : null}
+    </g>
+  );
+}
