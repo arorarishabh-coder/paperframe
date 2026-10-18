@@ -5,10 +5,12 @@ import { z } from "zod";
 
 /**
  * Claude for the frame's words: the weather outlook, photo captions and news digests.
- * Haiku 4.5 (user's choice: fast and inexpensive for short text). Every call returns
+ * Haiku 5.5 (user's choice 2026-10-18, from Haiku 4.5 to cut cost ~10×). Every call returns
  * schema-validated JSON, and prompts forbid adding facts not present in the input.
+ * Thinking off at low effort: these are short rewrites, and Haiku 5.5's default thinking would
+ * otherwise spend the small max_tokens budgets below (and cost more) before any answer.
  */
-const MODEL = "claude-haiku-4-5";
+const MODEL = "claude-haiku-5-5";
 
 let client: Anthropic | null = null;
 function ai(): Anthropic {
@@ -24,7 +26,8 @@ async function parse<T extends z.ZodType>(schema: T, params: { system: string; c
     max_tokens: params.maxTokens,
     system: params.system,
     messages: [{ role: "user", content: params.content }],
-    output_config: { format: zodOutputFormat(schema) },
+    thinking: { type: "disabled" },
+    output_config: { format: zodOutputFormat(schema), effort: "low" },
     },
     params.timeoutMs ? { timeout: params.timeoutMs, maxRetries: 0 } : undefined,
   );
