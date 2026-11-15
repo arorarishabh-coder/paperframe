@@ -264,3 +264,8 @@
 - ai.ts: `claude-haiku-5-5` (10× cheaper per token, ~30% more tokens per text), `thinking: disabled`, `effort: low` (Haiku 5.5 thinks by default, which would eat the 120–700 max_tokens budgets). Expected ≈ $1.5/month.
 - Checks: typecheck/lint clean; live calls on 5.5 (digest 40/44 + 94/130 chars, weather, kid message; 0 thinking tokens).
 - Deleted (user OK) the two leftover e2e test frames (e2e-notes-owner-*, claimed 2026-10-04, never synced) + their 10 rendered PNGs; they were rendered every tick. One claimed frame left (the user's). Deployed to production.
+
+## 2026-11-15: one scheduler tick a day
+- User: "I want it to make just one call a day to api's etc. I do not want it to continuously use the CPU resources."
+- 0051: pg_cron `paperframe-tick` moved from `*/5 * * * *` to `0 11 * * *` (5 AM Central in winter). Every job's interval is under 24 h, so that one tick refreshes all data and renders every frame. Photos, notes, settings changes and the refresh buttons still render at once. Not refreshed between ticks: live scores, intraday prices, routine windows, the Morning page's 9 AM hand-off. The Pi still checks the server every 2 min (device change = on-glass rule; not touched).
+- Checks: migration applied, cron.job shows `0 11 * * *` active, rls-check 162/162.

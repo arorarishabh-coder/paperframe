@@ -1,0 +1,12 @@
+-- 0051: one tick a day instead of every 5 minutes (user decision 2026-11-15: "just one call a day
+-- to APIs", no continuous resource use).
+--
+-- 11:00 UTC = 5 AM US Central in winter (6 AM in summer): before the Morning page's 5-9 AM window.
+-- Every job's interval is under 24 h, so this one tick refreshes weather, Schwab, quotes, sports,
+-- events, news, calendar, mail, commute and captions, then renders every frame's pages.
+-- Things that still render at once: photo uploads, notes, settings changes, the refresh buttons.
+-- Not refreshed between ticks: live scores, intraday prices, routine windows and the Morning page's
+-- 9 AM hand-off (it stays up until the next day's render).
+--
+-- To go back: select cron.schedule('paperframe-tick', '*/5 * * * *', 'select private.call_tick()');
+select cron.schedule('paperframe-tick', '0 11 * * *', 'select private.call_tick()');

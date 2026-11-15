@@ -17,7 +17,7 @@ function authorized(req: Request): boolean {
 }
 
 /**
- * Scheduler entry point (GitHub Actions calls it every 5 minutes with `Authorization: Bearer $CRON_SECRET`).
+ * Scheduler entry point (Supabase pg_cron calls it once a day, migration 0051, with `Authorization: Bearer $CRON_SECRET`).
  * `?force=weather,news` runs exactly those jobs now; `&user=<id>` scopes the run to one user.
  */
 async function handle(req: Request) {
