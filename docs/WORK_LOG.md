@@ -269,3 +269,11 @@
 - User: "I want it to make just one call a day to api's etc. I do not want it to continuously use the CPU resources."
 - 0051: pg_cron `paperframe-tick` moved from `*/5 * * * *` to `0 11 * * *` (5 AM Central in winter). Every job's interval is under 24 h, so that one tick refreshes all data and renders every frame. Photos, notes, settings changes and the refresh buttons still render at once. Not refreshed between ticks: live scores, intraday prices, routine windows, the Morning page's 9 AM hand-off. The Pi still checks the server every 2 min (device change = on-glass rule; not touched).
 - Checks: migration applied, cron.job shows `0 11 * * *` active, rls-check 162/162.
+
+## 2026-11-15: frame ↔ backend once a day (device 0.2.4), deployed
+- User: "stop pi check also… I just want communication of the paperframe with backend once a day period." Then "deploy this immediately."
+- Server: manifest `poll_sec` = seconds to the next 11:20 UTC (`dailyPollSec`, 20 min after the 0051 tick) in every branch; fast story polling removed. App: frame "Online" if it checked in within 25 h; commands expire after 48 h.
+- Device 0.2.4: no ack on page changes (one report per sync); "Offline since" badge only after syncs fail for 10 min (`failing_since`); netd reaches the server once a day while it answers (every 15 s tick only while it doesn't). Device tests 110 passed.
+- Consequence (told the user): Show on frame, new photos/notes, story turns, routine ticks, remote commands and seen receipts reach the frame only at the daily check-in.
+- Deployed: Pi via deploy.sh (Pi moved to 192.168.4.173; ssh alias now `paperframe.local`), then Vercel prod. Verified: agent 0.2.4 active, netd active, stored `poll_sec` 36911 (→ 11:20 UTC), server last_sync 01:04:49 UTC.
+- Also: Vercel project unpaused (user had paused it); forced full refresh ran. **Anthropic key invalid (401) locally and on Vercel**: news digests + weather AI brief failing until the user makes a new key. Portfolio has a typo ticker "APPL".
