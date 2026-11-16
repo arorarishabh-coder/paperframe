@@ -13,7 +13,7 @@ import { PAGE_LABELS } from "@/lib/settings-options";
 export const metadata = { title: "Home · Paperframe" };
 
 // Short names for the preview; anything not listed falls back to the Settings label, then the page key.
-const SHORT: Record<string, string> = { morning: "Morning", agenda: "Agenda", day: "My Day", photos: "Photo", news: "Briefing", reminders: "Reminders", routine: "Routine" };
+const SHORT: Record<string, string> = { morning: "Morning", agenda: "Agenda", day: "My Day", photos: "Photo", news: "Briefing", reminders: "Reminders", routine: "Routine", history: "On this day", sky: "Night sky", poem: "Poem", word: "Word" };
 const labelOf = (page: string) => SHORT[page] ?? (PAGE_LABELS as Record<string, string>)[page] ?? page;
 
 export default async function Home() {

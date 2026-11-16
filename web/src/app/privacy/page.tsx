@@ -93,7 +93,9 @@ export default function Privacy() {
             </li>
             <li>
               <strong>Google Maps Routes</strong>: your saved addresses, to get drive times. <strong>Open-Meteo</strong>: your city&apos;s coordinates, for weather and air
-              quality. <strong>Finnhub</strong> and <strong>Yahoo Finance</strong>: ticker symbols only, for prices. News comes from public news feeds.
+              quality. <strong>Finnhub</strong> and <strong>Yahoo Finance</strong>: ticker symbols only, for prices. News comes from public news feeds.{" "}
+              <strong>Wikipedia</strong> (On this day): only today&apos;s date, once a day for everyone; nothing about you. The night sky is worked out on our server from your
+              city&apos;s coordinates, and words, idioms and poems come from fixed lists, so they send nothing anywhere.
             </li>
           </ul>
           <p>We don&apos;t sell personal data or use it for advertising.</p>

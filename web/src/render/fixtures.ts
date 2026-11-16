@@ -3,6 +3,10 @@ import path from "node:path";
 import type { RenderInput } from "./index";
 import type { Clock, Now } from "./types";
 import { paginateMeds } from "./pages/meds";
+import { POEMS } from "../lib/poems-data";
+import { IDIOMS } from "../lib/idioms";
+import { skyTonight } from "../lib/data/sky";
+import { poemSize } from "./pages/poem";
 
 /** Sample data for previews and visual QA — no API keys needed. Mirrors the design file's sample content. */
 const fixture = (f: string) => readFileSync(path.join(process.cwd(), "fixtures", f));
@@ -545,6 +549,21 @@ export function stressInputs(): Record<string, RenderInput> {
       type: "word",
       data: { clock, word: "sesquipedalian", pos: "adjective", say: "ses-kwi-pe-DAY-lee-an", meaning: "The idea that only your own mind is sure to exist; extreme self-absorption, said at length for testing.", example: "A bout of lethologica left him describing it as “the thing for the soup”, which nobody at the table understood.", origin: "From medieval Latin quinta essentia, a “fifth element” beyond earth, air, fire and water, which alchemists sought." },
     },
+    "word-set": {
+      type: "word",
+      data: { clock, word: "acumen", pos: "noun", say: "AK-yoo-men", meaning: "The ability to make good judgments quickly, especially in business.", example: "Her business acumen turned a food truck into four restaurants.", origin: "Latin for sharpness or a point.", tag: { label: "From 3 days ago", n: 14, of: 20 } },
+    },
+    idiom: { type: "idiom", data: { clock, ...IDIOMS[6], tag: { label: "New today", n: 1, of: 4 } } },
+    "stress-idiom-long": { type: "idiom", data: { clock, ...IDIOMS.find((i) => i.idiom.startsWith("when in Rome"))!, tag: { label: "From yesterday", n: 4, of: 4 } } },
+    "stress-idiom-noorigin": { type: "idiom", data: { clock, ...IDIOMS.find((i) => !i.origin)!, tag: { label: "New today", n: 2, of: 4 } } },
+    history: { type: "history", data: { clock, year: 1959, yearsAgo: 67, text: "The Sound of Music, a musical by Rodgers and Hammerstein based on The Story of the Trapp Family Singers, opened on Broadway at the Lunt-Fontanne Theatre.", n: 3, of: 6 } },
+    "stress-history-long": { type: "history", data: { clock, year: 534, yearsAgo: 1492, text: "American Revolutionary War: A Dutch fort on Sint Eustatius fired The First Salute to the brig Andrew Doria of the Continental Navy, marking the first international recognition of the American flag, a moment long remembered on the island and in the navy, said here at length to test the longest event text we allow.", n: 6, of: 6 } },
+    poem: { type: "poem", data: { clock, ...POEMS.find((p) => p.title === "Sonnet 18")! } },
+    "stress-poem-tall": { type: "poem", data: { clock, ...POEMS.reduce((a, b) => ((poemSize(b.lines, 800, 480) ?? 0) < (poemSize(a.lines, 800, 480) ?? 0) ? b : a)) } },
+    "stress-poem-indent": { type: "poem", data: { clock, ...POEMS.find((p) => p.title === "Pied Beauty")! } },
+    sky: { type: "sky", data: { clock, ...skyTonight(32.95, -97.0, "America/Chicago", "2026-11-16", "Coppell") } },
+    "sky-summer": { type: "sky", data: { clock, ...skyTonight(32.95, -97.0, "America/Chicago", "2026-06-21", "Coppell") } },
+    "sky-eclipse": { type: "sky", data: { clock, ...skyTonight(32.95, -97.0, "America/Chicago", "2026-08-27", "Coppell") } },
     "stress-word-noorigin": { type: "word", data: { clock, word: "wistful", pos: "adjective", say: "WIST-ful", meaning: "Full of a gentle, sad longing.", example: "She gave a wistful look at the beach photos from last summer." } },
     meds: {
       type: "meds",

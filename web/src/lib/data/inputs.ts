@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { RenderInput } from "@/render";
-import type { AgendaData, DayData, WorldData, WordData, MedsData, Clock, CommuteData, HomeData, MorningData, NewsData, NotesData, Now, PageType, PortfolioData, RemindersData, RoutineData, SportsData, EventsData } from "@/render/types";
+import type { AgendaData, DayData, WorldData, WordData, MedsData, IdiomData, HistoryData, PoemData, SkyData, Clock, CommuteData, HomeData, MorningData, NewsData, NotesData, Now, PageType, PortfolioData, RemindersData, RoutineData, SportsData, EventsData } from "@/render/types";
 import { noteWhen } from "@/lib/notes-text";
 import { cleanWorldClocks, worldPlace } from "@/lib/world-clocks";
 import { loadDoodle } from "@/lib/doodle";
@@ -21,14 +21,18 @@ import { describeWeather } from "@/render/weather-codes";
 import { PORTFOLIO_ROWS } from "@/render/pages/portfolio";
 import { paginateMeds } from "@/render/pages/meds";
 import { textWidth } from "@/render/components";
-import { wordFor } from "@/lib/words";
+import { wordSetFor } from "@/lib/words";
+import { idiomSetFor } from "@/lib/idioms";
+import { poemFor } from "@/lib/poems";
+import { eventsOn } from "./onthisday";
+import { skyTonight } from "./sky";
 import { dosesBetween, listMeds, peopleOf, scheduledOn, SLOT_LABELS, SLOTS, yesterdaySummary } from "@/lib/meds";
 
 /**
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r25"; // r25: Word of the day + Medicines pages; r24: Events page (single-word caps); r23: Sports page; trash/recycling icons; portfolio from Schwab numbers
+const RENDER_VERSION = "r26"; // r26: learning pages (word set, idiom, on this day, poem, night sky); r25: Word of the day + Medicines pages; r24: Events page (single-word caps); r23: Sports page; trash/recycling icons; portfolio from Schwab numbers
 
 /** The morning briefing is on the frame from 5 AM until 9 AM, local time (7.6). */
 const MORNING_FROM = 5;
@@ -609,12 +613,43 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
     items.push({ page: "sports", item_id: "sports", hash: fingerprint({ teams: data.teams, dateKey }), build: async () => ({ type: "sports", data }) });
   }
 
-  // ---------------------------------------------------------------- Word of the day (fixed list, no AI)
+  // ---------------------------------------------------------------- Learning pages (fixed lists, no AI)
+  // All drawn here once a day and carried to the frame in its one daily sync; the frame turns
+  // through the cards on its own (rotate on visit), so a new card never needs the server.
   {
     const today = localParts(s.timezone).date;
-    const w = wordFor(today);
-    const data: WordData = { clock: clockOnly, ...w };
-    items.push({ page: "word", item_id: "word", hash: fingerprint({ w, dateKey }), build: async () => ({ type: "word", data }) });
+    const set = wordSetFor(today);
+    set.forEach(({ word: w, label }, i) => {
+      const tag = { label, n: i + 1, of: set.length };
+      const data: WordData = { clock: clockOnly, ...w, tag };
+      items.push({ page: "word", item_id: `word-${i + 1}`, hash: fingerprint({ w, tag, dateKey }), build: async () => ({ type: "word", data }) });
+    });
+
+    const idioms = idiomSetFor(today);
+    idioms.forEach(({ idiom: d, label }, i) => {
+      const tag = { label, n: i + 1, of: idioms.length };
+      const data: IdiomData = { clock: clockOnly, ...d, tag };
+      items.push({ page: "idiom", item_id: `idiom-${i + 1}`, hash: fingerprint({ d, tag, dateKey }), build: async () => ({ type: "idiom", data }) });
+    });
+
+    const poem = poemFor(today);
+    const poemData: PoemData = { clock: clockOnly, title: poem.title, author: poem.author, lines: poem.lines };
+    items.push({ page: "poem", item_id: "poem", hash: fingerprint({ poem, dateKey }), build: async () => ({ type: "poem", data: poemData }) });
+
+    // Wikipedia, once a day for everyone (cached): only fetched when this page is on.
+    const events = s.pages_enabled.includes("history") ? await eventsOn(today) : null;
+    const year = Number(today.slice(0, 4));
+    (events ?? []).forEach((e, i) => {
+      const data: HistoryData = { clock: clockOnly, year: e.year, yearsAgo: year - e.year, text: e.text, n: i + 1, of: events!.length };
+      items.push({ page: "history", item_id: `history-${i + 1}`, hash: fingerprint({ e, i, of: events!.length, dateKey }), build: async () => ({ type: "history", data }) });
+    });
+
+    // Needs the weather city; worked out locally (no API).
+    if (s.lat != null && s.lon != null) {
+      const sky = skyTonight(s.lat, s.lon, s.timezone, today, (s.city ?? "").split(",")[0] || "Tonight");
+      const data: SkyData = { clock: clockOnly, ...sky };
+      items.push({ page: "sky", item_id: "sky", hash: fingerprint({ sky, dateKey }), build: async () => ({ type: "sky", data }) });
+    }
   }
 
   // ---------------------------------------------------------------- Medicines: today's plan (ticks are in the app)

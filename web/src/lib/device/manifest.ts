@@ -11,7 +11,7 @@ import { ensureRendered, type RenderedItem } from "./render-store";
 import { getStory, isLive, storyItemId } from "@/lib/story";
 import { activeRoutine, listRoutines } from "@/lib/routines";
 
-const PAGE_TYPES: PageType[] = ["morning", "agenda", "day", "meds", "home", "world", "weather", "photos", "portfolio", "sports", "events", "news", "word", "notes", "commute", "reminders"];
+const PAGE_TYPES: PageType[] = ["morning", "agenda", "day", "meds", "home", "world", "weather", "photos", "portfolio", "sports", "events", "news", "word", "idiom", "history", "poem", "sky", "notes", "commute", "reminders"];
 const hhmm = (t: string | null) => (t ? t.slice(0, 5) : null);
 const STALE_MS = 10 * 60 * 1000;
 
@@ -115,8 +115,8 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
     [...list].sort((a, b) =>
       type === "photos"
         ? (rank.get(a.item_id) ?? 1e9) - (rank.get(b.item_id) ?? 1e9)
-        : type === "news"
-          ? Number(a.item_id.split("-")[1] ?? 0) - Number(b.item_id.split("-")[1] ?? 0)
+        : NUMBERED.includes(type)
+          ? Number(a.item_id.split("-").pop() ?? 0) - Number(b.item_id.split("-").pop() ?? 0)
           : 0,
     );
 
@@ -136,7 +136,7 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
       push_page: pushId && pushPage && rendered.some((r) => r.page === pushPage) && pages.includes(pushPage as PageType) ? pushPage : null, // "Show on frame"
       pinned: settings.pinned_photo_id ? { page: "photos", item_id: settings.pinned_photo_id } : null,
     },
-    pages: pages
+    pages: withWordBetween(settings, pages
       .filter((type) => rendered.some((r) => r.page === type && (type !== "routine" || r.item_id.startsWith("results-"))))
       .map((type) => ({
         type,
@@ -148,7 +148,8 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
           : {}),
         item_interval_sec: type === "photos" ? settings.photo_interval_sec : (type === "portfolio" || type === "meds") && settings.auto_advance ? settings.page_dwell_sec : 0, // parked (auto-advance off): stays put
         // The Briefing shows the next three stories each time it comes round (user request 2026-10-04).
-        rotate_on_visit: type === "news",
+        // Learning cards (2026-11-16): the next word / idiom / event each time the page comes round.
+        rotate_on_visit: type === "news" || type === "word" || type === "idiom" || type === "history",
         // (story pages never appear here: they only come with an open book, above)
         items: sortItems(
           type,
@@ -159,9 +160,23 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
           etag: r.etag,
           overlays: type === "world" ? worldOverlays(cleanWorldClocks(settings.world_clocks).map((w) => w.tz)) : overlaysFor(type),
         })),
-      })),
+      }))),
   };
   return { body, etag: etagOf(body) };
+}
+
+/** Cards numbered "word-1", "word-2", …: shown in number order (the database returns them in any order). */
+const NUMBERED: PageType[] = ["news", "word", "idiom", "history"];
+
+/**
+ * "A word between every page" (user ask 2026-11-16): the Word page also comes up after every other
+ * page. The frame keeps one place per page type and moves to the next word on each visit, so with
+ * 30 s pages a new word shows every minute, and every other page comes round half as often.
+ */
+export function withWordBetween<P extends { type: string }>(settings: { word_between?: boolean }, list: P[]): P[] {
+  const word = list.find((p) => p.type === "word");
+  if (!settings.word_between || !word || list.length < 3) return list;
+  return list.filter((p) => p !== word).flatMap((p) => [p, word]);
 }
 
 export function etagOf(body: unknown): string {

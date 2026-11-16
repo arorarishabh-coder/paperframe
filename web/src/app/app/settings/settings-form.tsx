@@ -44,7 +44,7 @@ export function SettingsForm({ initial, timezones }: { initial: SettingsInput; t
       if (r.error) setMsg({ error: r.error });
       else {
         setSaved(s);
-        setMsg({ ok: "Saved. Your frame picks this up within 5 minutes." });
+        setMsg({ ok: "Saved. Your frame picks this up at its morning check-in." });
       }
     });
   }
@@ -123,6 +123,10 @@ export function SettingsForm({ initial, timezones }: { initial: SettingsInput; t
         <label className={ui.check}>
           <input type="checkbox" checked={s.auto_advance} onChange={(e) => set("auto_advance", e.target.checked)} />
           Move to the next page automatically
+        </label>
+        <label className={ui.check}>
+          <input type="checkbox" checked={s.word_between} disabled={!s.pages_enabled.includes("word")} onChange={(e) => set("word_between", e.target.checked)} />
+          Show a new word between every page (with {s.page_dwell_sec}-second pages, a word every {s.page_dwell_sec * 2 >= 60 ? `${(s.page_dwell_sec * 2) / 60} min` : `${s.page_dwell_sec * 2} s`}; other pages come round half as often)
         </label>
         <div className={ui.grid2}>
           <label className={ui.field}>

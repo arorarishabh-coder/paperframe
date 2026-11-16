@@ -5,7 +5,7 @@ import { Resvg } from "@resvg/resvg-js";
 import { getFonts } from "./fonts";
 import { pngDataUri, prepareImage, toPanelLevels } from "./dither";
 import { DEFAULT_PROFILE, type PanelProfile } from "./profile";
-import type { AgendaData, DayData, WorldData, WordData, MedsData, CommuteData, HomeData, MorningData, NewsData, NotesData, PhotoData, PortfolioData, RemindersData, RoutineData, SportsData, StoryData, WeatherData, EventsData } from "./types";
+import type { AgendaData, DayData, WorldData, WordData, MedsData, IdiomData, HistoryData, PoemData, SkyData, CommuteData, HomeData, MorningData, NewsData, NotesData, PhotoData, PortfolioData, RemindersData, RoutineData, SportsData, StoryData, WeatherData, EventsData } from "./types";
 import { StoryPage } from "./pages/story";
 import { RoutinePage } from "./pages/routine";
 import { SportsPage } from "./pages/sports";
@@ -24,6 +24,10 @@ import { DayPage } from "./pages/day";
 import { WorldPage } from "./pages/world";
 import { WordPage } from "./pages/word";
 import { MedsPage } from "./pages/meds";
+import { IdiomPage } from "./pages/idiom";
+import { HistoryPage } from "./pages/history";
+import { PoemPage } from "./pages/poem";
+import { SkyPage } from "./pages/sky";
 import overlaysJson from "./overlays.json";
 
 export type Overlay = { kind: "clock"; box: number[]; baseline: number; size: number; [k: string]: unknown };
@@ -51,7 +55,11 @@ export type RenderInput =
   | { type: "sports"; data: SportsData }
   | { type: "events"; data: EventsData }
   | { type: "word"; data: WordData }
-  | { type: "meds"; data: MedsData };
+  | { type: "meds"; data: MedsData }
+  | { type: "idiom"; data: IdiomData }
+  | { type: "history"; data: HistoryData }
+  | { type: "poem"; data: PoemData }
+  | { type: "sky"; data: SkyData };
 
 export type RenderedPage = { png: Buffer; etag: string };
 
@@ -113,6 +121,14 @@ async function buildElement(input: RenderInput, profile: PanelProfile): Promise<
       return <WordPage data={input.data} profile={profile} />;
     case "meds":
       return <MedsPage data={input.data} profile={profile} />;
+    case "idiom":
+      return <IdiomPage data={input.data} profile={profile} />;
+    case "history":
+      return <HistoryPage data={input.data} profile={profile} />;
+    case "poem":
+      return <PoemPage data={input.data} profile={profile} />;
+    case "sky":
+      return <SkyPage data={input.data} profile={profile} />;
   }
 }
 

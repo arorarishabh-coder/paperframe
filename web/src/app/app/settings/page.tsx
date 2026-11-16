@@ -99,7 +99,7 @@ export default async function SettingsPage() {
     <div className={ui.page}>
       <section>
         <h1 className={ui.title}>Settings</h1>
-        <p className={ui.lede}>How your frame looks and behaves. Changes reach the frame at its next check-in, within 5 minutes.</p>
+        <p className={ui.lede}>How your frame looks and behaves. Changes reach the frame at its once-a-day check-in, early each morning.</p>
       </section>
       <SettingsForm
         initial={{
@@ -111,6 +111,7 @@ export default async function SettingsPage() {
           page_order: s.page_order,
           pages_enabled: s.pages_enabled,
           auto_advance: s.auto_advance,
+          word_between: s.word_between ?? false,
           page_dwell_sec: s.page_dwell_sec,
           photo_interval_min: Math.round(s.photo_interval_sec / 60),
           quiet_enabled: !!(s.quiet_start && s.quiet_end),

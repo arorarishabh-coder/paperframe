@@ -1,4 +1,4 @@
-export type PageType = "morning" | "agenda" | "day" | "home" | "world" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders" | "story" | "routine" | "sports" | "events" | "word" | "meds";
+export type PageType = "morning" | "agenda" | "day" | "home" | "world" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders" | "story" | "routine" | "sports" | "events" | "word" | "meds" | "idiom" | "history" | "poem" | "sky";
 
 /** Local events near the frame (2026-10-07), worded for the page. */
 export type EventsData = {
@@ -167,6 +167,50 @@ export type WordData = {
   meaning: string;
   example: string;
   origin?: string;
+  /** "New today" / "From yesterday" / "From 3 days ago" / "From last week", with the card's place in the day's set. */
+  tag?: { label: string; n: number; of: number };
+};
+
+/** Idiom of the day: the phrase, what it means, an example, and where it comes from (if well established). */
+export type IdiomData = {
+  clock: Clock;
+  idiom: string;
+  meaning: string;
+  example: string;
+  origin?: string;
+  tag?: { label: string; n: number; of: number };
+};
+
+/** One event that happened on today's date, from Wikipedia's "On this day" (selected anniversaries). */
+export type HistoryData = {
+  clock: Clock;
+  year: number;
+  yearsAgo: number;
+  text: string;
+  n: number;
+  of: number;
+};
+
+/** A short public-domain poem, one a day. */
+export type PoemData = {
+  clock: Clock;
+  title: string;
+  author: string;
+  lines: string[];
+};
+
+/** Tonight's sky from the frame's location, worked out on the server (no API). */
+export type SkyData = {
+  clock: Clock;
+  place: string; // "Coppell"
+  at: string; // "9 PM": the time the sky is drawn for
+  sunset: string; // "5:24 PM"
+  dark: string | null; // end of astronomical twilight, "6:51 PM"
+  moon: { phase: string; lit: number; waxing: boolean; rise: string | null; set: string | null; up: boolean };
+  /** Planets and bright stars above the horizon at `at`: compass direction 0-360, height 0-90 degrees. */
+  objects: { name: string; kind: "planet" | "star" | "moon"; az: number; alt: number; dir: string; note?: string }[];
+  /** A meteor shower near its peak, or a notable event (eclipse, opposition), if any. */
+  event: string | null;
 };
 
 /** Today's medicines and vitamins by person and time of day; yesterday's untickeds at the foot. */

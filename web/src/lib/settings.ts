@@ -7,6 +7,7 @@ export type Settings = {
   page_order: string[];
   pages_enabled: string[];
   auto_advance: boolean;
+  word_between: boolean; // the Word page between every other page (0053)
   page_dwell_sec: number;
   photo_interval_sec: number;
   pinned_photo_id: string | null;

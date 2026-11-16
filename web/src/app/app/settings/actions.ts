@@ -20,6 +20,7 @@ export type SettingsInput = {
   page_order: string[];
   pages_enabled: string[];
   auto_advance: boolean;
+  word_between: boolean;
   page_dwell_sec: number;
   photo_interval_min: number;
   quiet_enabled: boolean;
@@ -37,7 +38,7 @@ function assertShape(s: unknown): asserts s is SettingsInput {
     !!o &&
     typeof o === "object" &&
     ["units", "timezone", "quiet_start", "quiet_end", "quote_style", "ai_tone", "weather_art"].every((k) => typeof o[k] === "string") &&
-    ["auto_advance", "quiet_enabled"].every((k) => typeof o[k] === "boolean") &&
+    ["auto_advance", "quiet_enabled", "word_between"].every((k) => typeof o[k] === "boolean") &&
     ["page_dwell_sec", "photo_interval_min"].every((k) => typeof o[k] === "number") &&
     ["page_order", "pages_enabled", "news_sources"].every((k) => Array.isArray(o[k]) && (o[k] as unknown[]).every((x) => typeof x === "string")) &&
     (o.city === null || typeof o.city === "string") &&
@@ -82,6 +83,7 @@ export async function saveSettings(input: SettingsInput) {
         page_order: input.page_order,
         pages_enabled: input.pages_enabled,
         auto_advance: input.auto_advance,
+        word_between: input.word_between,
         page_dwell_sec: input.page_dwell_sec,
         photo_interval_sec: input.photo_interval_min * 60,
         quiet_start: input.quiet_enabled ? input.quiet_start : null,

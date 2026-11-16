@@ -35,8 +35,8 @@ export function WordPage({ data, profile }: { data: WordData; profile: PanelProf
   return (
     <Page width={profile.width} height={profile.height} style={{ padding: `26px ${PAD}px 22px`, display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", borderBottom: `${HAIR}px solid ${INK}`, paddingBottom: 10 }}>
-        <Label size={14}>Word of the day</Label>
-        <Text style={{ fontSize: 16 }}>{data.clock.shortDate}</Text>
+        <Label size={14}>{data.tag ? `Word · ${data.tag.label}` : "Word of the day"}</Label>
+        <Text style={{ fontSize: 16 }}>{data.tag ? `${data.tag.n} of ${data.tag.of} · ${data.clock.shortDate}` : data.clock.shortDate}</Text>
       </div>
       <Text style={{ fontSize: size, fontWeight: 400, lineHeight: 1, letterSpacing: -1, marginTop: top }}>{data.word}</Text>
       <div style={{ display: "flex", alignItems: "baseline", marginTop: 12 }}>
