@@ -19,7 +19,8 @@ import { cleanTeams, loadSnapshots } from "./sports";
 import { choiceOf, loadEvents, WHEN_LABELS } from "./events";
 import { describeWeather } from "@/render/weather-codes";
 import { PORTFOLIO_ROWS } from "@/render/pages/portfolio";
-import { fitMeds } from "@/render/pages/meds";
+import { paginateMeds } from "@/render/pages/meds";
+import { textWidth } from "@/render/components";
 import { wordFor } from "@/lib/words";
 import { dosesBetween, listMeds, peopleOf, scheduledOn, SLOT_LABELS, SLOTS, yesterdaySummary } from "@/lib/meds";
 
@@ -27,7 +28,7 @@ import { dosesBetween, listMeds, peopleOf, scheduledOn, SLOT_LABELS, SLOTS, yest
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r24"; // r24: Events page (single-word caps); r23: Sports page; trash/recycling icons; portfolio from Schwab numbers
+const RENDER_VERSION = "r25"; // r25: Word of the day + Medicines pages; r24: Events page (single-word caps); r23: Sports page; trash/recycling icons; portfolio from Schwab numbers
 
 /** The morning briefing is on the frame from 5 AM until 9 AM, local time (7.6). */
 const MORNING_FROM = 5;
@@ -626,18 +627,38 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
       name,
       cells: slots.map((sl) => todays.filter((m) => m.person === name && m.slots.includes(sl)).map((m) => ({ name: m.name, dose: m.dose, note: m.note }))),
     }));
-    const fit = fitMeds(people, slots.length);
-    const y = yesterdaySummary(meds, await dosesBetween(uid, addDays(today, -1), addDays(today, -1)), today, s.timezone);
-    const yesterday = !y
-      ? null
-      : !y.missed.length
-        ? `Yesterday: all ${y.due} ticked`
-        : y.missed.length === y.due
-          ? "Yesterday: nothing was ticked"
-          : `Not ticked yesterday: ${y.missed.map((x) => `${x.name} (${x.person}, ${SLOT_LABELS[x.slot].toLowerCase()})`).join(", ")}`;
-    const data: MedsData = { clock: clockOnly, slots: slots.map((k) => ({ key: k, label: SLOT_LABELS[k] })), people: fit.people, more: fit.more, yesterday };
+    const { pages, more } = paginateMeds(people, slots.length);
+    const week = await dosesBetween(uid, addDays(today, -7), addDays(today, -1));
+    const y = yesterdaySummary(meds, week, today, s.timezone);
+    // Shown only while the family is ticking (anything in the past week), so it never nags a frame
+    // whose owner doesn't use ticks. Whole entries only, then "+N more": nothing cut mid-name.
+    let yesterday: string | null = null;
+    if (y && week.length) {
+      if (!y.missed.length) yesterday = `Yesterday: all ${y.due} ticked`;
+      else if (y.missed.length === y.due) yesterday = `Yesterday: none of the ${y.due} doses ticked`;
+      else {
+        const room = more ? 62 : 80;
+        const parts = y.missed.map((x) => `${x.name} (${x.person}, ${SLOT_LABELS[x.slot].toLowerCase()})`);
+        let shown = 0;
+        const line = (n: number) => `Not ticked yesterday: ${parts.slice(0, n).join(", ")}${n < parts.length ? ` +${parts.length - n} more` : ""}`;
+        while (shown < parts.length && textWidth(line(shown + 1)) <= room) shown++;
+        yesterday = shown ? line(shown) : `Not ticked yesterday: ${parts.length} ${parts.length === 1 ? "dose" : "doses"}`;
+      }
+    }
     // Nothing due today (e.g. a weekly pill on another day): no page.
-    if (slots.length) items.push({ page: "meds", item_id: "meds", hash: fingerprint({ data: { ...data, clock: null }, dateKey }), build: async () => ({ type: "meds", data }) });
+    if (slots.length) {
+      pages.forEach((page, i) => {
+        const data: MedsData = {
+          clock: clockOnly,
+          slots: slots.map((k) => ({ key: k, label: SLOT_LABELS[k] })),
+          people: page,
+          page: pages.length > 1 ? { n: i + 1, of: pages.length } : null,
+          more: i === pages.length - 1 ? more : 0,
+          yesterday: i === 0 ? yesterday : null,
+        };
+        items.push({ page: "meds", item_id: i ? `meds-${i + 1}` : "meds", hash: fingerprint({ data: { ...data, clock: null }, dateKey }), build: async () => ({ type: "meds", data }) });
+      });
+    }
   }
 
   // ---------------------------------------------------------------- kids' routine (only during its window)

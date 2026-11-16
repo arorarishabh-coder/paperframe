@@ -174,6 +174,7 @@ export type MedsData = {
   clock: Clock;
   slots: { key: string; label: string }[]; // only the times of day used today
   people: { name: string; cells: { name: string; dose: string | null; note: string | null }[][] }[]; // cells[i] = slots[i]
-  more: number; // people left out for space
-  yesterday: string | null; // "Yesterday: all 6 ticked" / "Not ticked yesterday: Vitamin D (Ravi, morning)"
+  page: { n: number; of: number } | null; // when the plan runs over several frame pages
+  more: number; // people left out even after MAX_MED_PAGES pages
+  yesterday: string | null; // page 1 only: "Yesterday: all 6 ticked" / "Not ticked yesterday: Vitamin D (Ravi, morning) +2 more"
 };

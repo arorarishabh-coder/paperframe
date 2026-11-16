@@ -28,7 +28,7 @@ export default async function MedsPage() {
       today: m.slots.filter((s) => taken.has(`${m.id}/${today}/${s}`)),
       yesterday: m.slots.filter((s) => taken.has(`${m.id}/${week[5]}/${s}`)),
     },
-    on: { today: scheduledOn(m, today), yesterday: scheduledOn(m, week[5]) },
+    on: { today: scheduledOn(m, today), yesterday: scheduledOn(m, week[5]) && addedOn(m, settings.timezone) <= week[5] },
     week: week.map((day) => {
       if (!scheduledOn(m, day) || addedOn(m, settings.timezone) > day) return "off" as const;
       const n = m.slots.filter((s) => taken.has(`${m.id}/${day}/${s}`)).length;
@@ -44,7 +44,7 @@ export default async function MedsPage() {
           Everyone&rsquo;s medicines and vitamins. The frame shows today&rsquo;s plan each morning; tick doses here. This stays private to your account: it&rsquo;s never sent to AI or shown on family links.
         </p>
       </section>
-      <MedsBoard meds={views} slotLabels={SLOT_LABELS} weekLabels={weekLabels} />
+      <MedsBoard meds={views} slotLabels={SLOT_LABELS} weekLabels={weekLabels} days={{ today, yesterday: week[5] }} />
     </div>
   );
 }

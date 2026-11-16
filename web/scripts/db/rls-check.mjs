@@ -246,6 +246,11 @@ await check("medicine rejects an unknown time of day", A, "insert into meds (use
 await check("A ticks own dose", A, "insert into med_doses (user_id, med_id, day, slot) values ($1,$2,'2026-11-15','morning')", "ok:1", [A, MA]);
 await check("A cannot tick a dose on B's medicine", A, "insert into med_doses (user_id, med_id, day, slot) values ($1,$2,'2026-11-15','evening')", (g) => g.startsWith("error:42501"), [A, MB]);
 await check("B cannot tick a dose as A", B, "insert into med_doses (user_id, med_id, day, slot) values ($1,$2,'2026-11-15','morning')", (g) => g.startsWith("error:42501"), [A, MA]);
+await c.query("insert into med_doses (user_id, med_id, day, slot) values ($1,$2,'2026-11-14','morning'), ($3,$4,'2026-11-14','evening')", [A, MA, B, MB]);
+await check("A sees only own ticked doses", A, "select med_id from med_doses", "rows:1");
+await check("B cannot read A's doses", B, "select med_id from med_doses where med_id=$1", "rows:0", [MA]);
+await check("B cannot delete A's doses", B, "delete from med_doses where med_id=$1", "ok:0", [MA]);
+await check("B cannot move A's dose", B, "update med_doses set day='2026-11-13' where med_id=$1", "ok:0", [MA]);
 await check("uninvited cannot add medicines", C, "insert into meds (user_id, person, name, slots) values ($1,'x','y',array['morning'])", (g) => g.startsWith("error:42501"), [C]);
 await check("anon cannot read medicines", "anon", "select * from meds", denied);
 await check("anon cannot read doses", "anon", "select * from med_doses", denied);

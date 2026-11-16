@@ -9,10 +9,6 @@ export function wordSize(word: string, inner: number): number {
   return Math.min(96, Math.floor(inner / (textWidth(word) * 0.56)));
 }
 
-/**
- * Word of the day: the word large, part of speech and how to say it, the meaning, an example in
- * italics, and its origin at the foot. Text is cut at whole words, never with "…".
- */
 /** Lines each block gets so everything fits above the foot (never "…": whole words only). */
 export function wordLines(data: WordData, width: number, height: number) {
   const inner = width - PAD * 2;

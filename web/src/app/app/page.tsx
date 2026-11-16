@@ -8,10 +8,13 @@ import { LATEST } from "@/lib/device/commands";
 import { PagePreview, type Slide } from "./page-preview";
 import { WeatherCard } from "./weather-card";
 import styles from "./home.module.css";
+import { PAGE_LABELS } from "@/lib/settings-options";
 
 export const metadata = { title: "Home · Paperframe" };
 
-const LABELS: Record<string, string> = { morning: "Morning", agenda: "Agenda", day: "My Day", world: "World Clock", home: "Home", weather: "Weather", photos: "Photo", portfolio: "Portfolio", news: "Briefing", notes: "Notes", commute: "Commute", reminders: "Reminders" };
+// Short names for the preview; anything not listed falls back to the Settings label, then the page key.
+const SHORT: Record<string, string> = { morning: "Morning", agenda: "Agenda", day: "My Day", photos: "Photo", news: "Briefing", reminders: "Reminders", routine: "Routine" };
+const labelOf = (page: string) => SHORT[page] ?? (PAGE_LABELS as Record<string, string>)[page] ?? page;
 
 export default async function Home() {
   const { supabase, user } = await requirePageUser();
@@ -50,7 +53,7 @@ export default async function Home() {
       .sort((a, b) => (page === "photos" ? (rank.get(a.item_id) ?? 1e9) - (rank.get(b.item_id) ?? 1e9) : a.item_id.localeCompare(b.item_id, "en", { numeric: true })))
       .map((r, i, list) => ({
         key: `${page}/${r.item_id}`,
-        label: list.length > 1 ? `${LABELS[page]} ${i + 1}` : LABELS[page],
+        label: list.length > 1 ? `${labelOf(page)} ${i + 1}` : labelOf(page),
         src: `/api/frame/image/${page}/${encodeURIComponent(r.item_id)}?v=${r.etag.slice(0, 8)}`,
       })),
   );

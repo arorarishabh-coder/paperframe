@@ -53,7 +53,7 @@ export const addedOn = (m: Med, timeZone: string) => localParts(timeZone, new Da
  */
 export function yesterdaySummary(meds: Med[], doses: Dose[], today: string, timeZone: string) {
   const day = addDays(today, -1);
-  const due = meds.filter((m) => scheduledOn(m, day) && addedOn(m, timeZone) < day).flatMap((m) => m.slots.map((slot) => ({ m, slot })));
+  const due = meds.filter((m) => scheduledOn(m, day) && addedOn(m, timeZone) <= day).flatMap((m) => m.slots.map((slot) => ({ m, slot })));
   if (!due.length) return null;
   const taken = new Set(doses.filter((d) => d.day === day).map((d) => `${d.med_id}/${d.slot}`));
   const missed = due.filter(({ m, slot }) => !taken.has(`${m.id}/${slot}`));

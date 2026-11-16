@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
-import { deleteMed, saveMed, toggleDose, type MedInput } from "./actions";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { deleteMed, saveMed, setDose, type MedInput } from "./actions";
 import ui from "../ui.module.css";
 import css from "./meds.module.css";
 
@@ -34,7 +34,7 @@ const MARK: Record<WeekMark, { glyph: string; label: string }> = {
 const EMPTY: MedInput = { person: "", name: "", dose: "", note: "", slots: ["morning"], days: [0, 1, 2, 3, 4, 5, 6] };
 const medLabel = (m: { name: string; dose: string | null }) => (m.dose ? `${m.name} · ${m.dose}` : m.name);
 
-export function MedsBoard({ meds, slotLabels, weekLabels }: { meds: MedView[]; slotLabels: Record<Slot, string>; weekLabels: string[] }) {
+export function MedsBoard({ meds, slotLabels, weekLabels, days }: { meds: MedView[]; slotLabels: Record<Slot, string>; weekLabels: string[]; days: Record<Which, string> }) {
   const [which, setWhich] = useState<Which>("today");
   const [taken, setTaken] = useState<Record<string, Slot[]>>(() =>
     Object.fromEntries(meds.flatMap((m) => [[`today/${m.id}`, m.taken.today], [`yesterday/${m.id}`, m.taken.yesterday]])),
@@ -57,7 +57,7 @@ export function MedsBoard({ meds, slotLabels, weekLabels }: { meds: MedView[]; s
     const was = (taken[key] ?? []).includes(slot);
     set(key, slot, !was); // at once on the phone
     start(async () => {
-      const res = await toggleDose(m.id, slot, day);
+      const res = await setDose(m.id, slot, days[day], !was);
       if (ticket !== latest.current[id]) return; // a newer tap on this dose wins
       if (res.error || !res.data) {
         setError(res.error ?? "Couldn't save that tick.");
@@ -95,7 +95,7 @@ export function MedsBoard({ meds, slotLabels, weekLabels }: { meds: MedView[]; s
           </p>
           {people.map((p) => (
             <div key={p} className={css.person}>
-              <span className={css.personName}>{p}</span>
+              <h3 className={css.personName}>{p}</h3>
               {SLOTS.filter((s) => due.some((m) => m.person === p && m.slots.includes(s))).map((s) => (
                 <div key={s} className={css.slot}>
                   <span className={ui.fine}>{slotLabels[s]}</span>
@@ -111,7 +111,6 @@ export function MedsBoard({ meds, slotLabels, weekLabels }: { meds: MedView[]; s
                             className={css.dose}
                             aria-pressed={on}
                             onClick={() => tap(m, s)}
-                            aria-label={`${medLabel(m)}, ${p}, ${slotLabels[s]}: ${on ? "taken" : "not taken"}`}
                           >
                             <span className={css.box} aria-hidden>
                               {on ? "✓" : ""}
@@ -160,8 +159,9 @@ export function MedsBoard({ meds, slotLabels, weekLabels }: { meds: MedView[]; s
                       {m.name} <span className={ui.fine}>{m.person}</span>
                     </th>
                     {m.week.map((w, i) => (
-                      <td key={i} className={css.weekMark} title={MARK[w].label} aria-label={MARK[w].label}>
-                        {MARK[w].glyph}
+                      <td key={i} className={css.weekMark} title={MARK[w].label}>
+                        <span aria-hidden>{MARK[w].glyph}</span>
+                        <span className={css.sr}>{MARK[w].label}</span>
                       </td>
                     ))}
                   </tr>
@@ -183,7 +183,12 @@ function Manage({ meds, slotLabels }: { meds: MedView[]; slotLabels: Record<Slot
   const [form, setForm] = useState<MedInput>(EMPTY);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const first = useRef<HTMLInputElement>(null);
   const people = [...new Set(meds.map((m) => m.person))];
+  useEffect(() => {
+    if (editing !== null && meds.length) first.current?.focus(); // Edit / Add moves you to the form
+  }, [editing, meds.length]);
 
   const open = (m: MedView | null) => {
     setError(null);
@@ -202,6 +207,7 @@ function Manage({ meds, slotLabels }: { meds: MedView[]; slotLabels: Record<Slot
   const remove = (m: MedView) =>
     start(async () => {
       const res = await deleteMed(m.id);
+      setConfirming(null);
       setError(res.error ?? null);
       if (!res.error && editing === m.id) setEditing(null);
     });
@@ -233,9 +239,21 @@ function Manage({ meds, slotLabels }: { meds: MedView[]; slotLabels: Record<Slot
               <button type="button" className={ui.btnSmall} onClick={() => open(m)} disabled={pending}>
                 Edit
               </button>
-              <button type="button" className={ui.btnSmall} onClick={() => remove(m)} disabled={pending} aria-label={`Remove ${m.name} for ${m.person}`}>
-                Remove
-              </button>
+              {confirming === m.id ? (
+                <>
+                  <span className={ui.fine} role="status">{`Remove ${m.name} for ${m.person} and its history?`}</span>
+                  <button type="button" className={ui.btnSmall} onClick={() => remove(m)} disabled={pending}>
+                    Yes, remove
+                  </button>
+                  <button type="button" className={ui.btnSmall} onClick={() => setConfirming(null)} disabled={pending}>
+                    Keep
+                  </button>
+                </>
+              ) : (
+                <button type="button" className={ui.btnSmall} onClick={() => setConfirming(m.id)} disabled={pending} aria-label={`Remove ${m.name} for ${m.person}`}>
+                  Remove
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -247,7 +265,7 @@ function Manage({ meds, slotLabels }: { meds: MedView[]; slotLabels: Record<Slot
           <div className={ui.grid2}>
             <label className={ui.field}>
               <span className={ui.fieldLabel}>Who</span>
-              <input className={ui.input} value={form.person} maxLength={24} list="med-people" placeholder="Dad, Ava…" onChange={(e) => setForm({ ...form, person: e.target.value })} />
+              <input ref={first} className={ui.input} value={form.person} maxLength={24} list="med-people" placeholder="Dad, Ava…" onChange={(e) => setForm({ ...form, person: e.target.value })} />
               <datalist id="med-people">
                 {people.map((p) => (
                   <option key={p} value={p} />

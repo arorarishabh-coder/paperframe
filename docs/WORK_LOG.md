@@ -277,3 +277,10 @@
 - Consequence (told the user): Show on frame, new photos/notes, story turns, routine ticks, remote commands and seen receipts reach the frame only at the daily check-in.
 - Deployed: Pi via deploy.sh (Pi moved to 192.168.4.173; ssh alias now `paperframe.local`), then Vercel prod. Verified: agent 0.2.4 active, netd active, stored `poll_sec` 36911 (→ 11:20 UTC), server last_sync 01:04:49 UTC.
 - Also: Vercel project unpaused (user had paused it); forced full refresh ran. **Anthropic key invalid (401) locally and on Vercel**: news digests + weather AI brief failing until the user makes a new key. Portfolio has a typo ticker "APPL".
+
+## 2026-11-15: Word of the day + family Medicines
+- User: "Lets build word of the day and a medicine and vitamin tracker." Picked: adult vocabulary; whole family; frame shows the plan, ticks in the app (keeps once-a-day contact).
+- Word: `lib/words.ts` (107 words, original examples, origins only where established), `render/pages/word.tsx`, `scripts/check-words.ts` (all fit untrimmed, no repeats).
+- Medicines: 0052 (`meds`, `med_doses`, owner-only RLS incl. is_invited; `meds`/`word` in page lists, on for existing frames), `lib/meds.ts`, `render/pages/meds.tsx` (paginated, never cuts medicine text), `/app/meds` (Today/Yesterday ticks, week view, add/edit/remove with confirm), Meds nav tab, privacy section.
+- QA (general-purpose reviewer as prd-qa, docs/qa/QA-2026-11-15-word-meds.md): no P0; 3 frame-layout P1s + 1 word fact fixed, P2/P3s fixed (see report). rls-check 179/179, typecheck/lint clean, samples inspected.
+- **Deploy blocked by the permission check**: migration 0052 is live but the app isn't, so saving Settings on prod fails ("Page order is incomplete") until deployed. Waiting for the user's OK.

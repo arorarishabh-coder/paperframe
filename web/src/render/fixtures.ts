@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { RenderInput } from "./index";
 import type { Clock, Now } from "./types";
-import { fitMeds } from "./pages/meds";
+import { paginateMeds } from "./pages/meds";
 
 /** Sample data for previews and visual QA — no API keys needed. Mirrors the design file's sample content. */
 const fixture = (f: string) => readFileSync(path.join(process.cwd(), "fixtures", f));
@@ -556,6 +556,7 @@ export function stressInputs(): Record<string, RenderInput> {
           { name: "Mom", cells: [[{ name: "Iron", dose: "65 mg", note: null }], [], [{ name: "Magnesium", dose: "200 mg", note: null }]] },
           { name: "Ava", cells: [[{ name: "Kids multivitamin", dose: "1 gummy", note: null }], [], []] },
         ],
+        page: null,
         more: 0,
         yesterday: "Not ticked yesterday: Omega-3 (Dad, morning), Magnesium (Mom, bedtime)",
       },
@@ -565,14 +566,44 @@ export function stressInputs(): Record<string, RenderInput> {
       data: {
         clock,
         slots: ["Morning", "Midday", "Evening", "Bedtime"].map((label) => ({ key: label.toLowerCase(), label })),
-        ...fitMeds(
+        people: paginateMeds(
           ["Grandpa Harbhajan", "Grandma", "Dad", "Mom", "Ava", "Leo"].map((name, i) => ({
             name,
             cells: [0, 1, 2, 3].map((c) => (c % 2 === i % 2 ? [{ name: "Levothyroxine sodium", dose: "100 mcg", note: "30 min before food" }, { name: "Vitamin B12", dose: null, note: null }] : [])),
           })),
           4,
-        ),
+        ).pages[0],
+        page: { n: 1, of: 3 },
+        more: 0,
         yesterday: "Yesterday: all 14 ticked",
+      },
+    },
+    "stress-meds-longword": {
+      type: "meds",
+      data: {
+        clock,
+        slots: ["Morning", "Midday", "Evening", "Bedtime"].map((label) => ({ key: label.toLowerCase(), label })),
+        people: paginateMeds(
+          [{ name: "Grandmother Sushila", cells: [[{ name: "Hydroxychloroquine", dose: "200 mg", note: null }], [{ name: "Amoxicillin-clavulanate", dose: "875 mg", note: "with food" }], [{ name: "Acetaminophen", dose: "500 mg", note: null }], [{ name: "Cholecalciferol", dose: "1000 IU", note: null }]] }],
+          4,
+        ).pages[0],
+        page: null,
+        more: 0,
+        yesterday: "Not ticked yesterday: Hydroxychloroquine (Grandmother Sushila, morning) +3 more",
+      },
+    },
+    "stress-meds-tallperson": {
+      type: "meds",
+      data: {
+        clock,
+        slots: ["Morning", "Midday", "Evening", "Bedtime"].map((label) => ({ key: label.toLowerCase(), label })),
+        people: paginateMeds(
+          [{ name: "Dad", cells: [Array.from({ length: 6 }, (_, i) => ({ name: `Supplement ${i + 1}`, dose: "1 capsule", note: "with breakfast" })), [], [], []] }],
+          4,
+        ).pages[0],
+        page: { n: 1, of: 2 },
+        more: 0,
+        yesterday: null,
       },
     },
     "stress-world-6": {

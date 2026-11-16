@@ -1,7 +1,7 @@
 .dayTabs { display: flex; gap: 8px; }
 .dayTab[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .person { display: grid; gap: 10px; }
-.personName { font-size: 20px; font-weight: 500; }
+.personName { font-size: 20px; font-weight: 500; margin: 0; }
 .slot { display: grid; gap: 8px; }
 .doses { display: flex; flex-wrap: wrap; gap: 8px; }
 .dose {
@@ -17,3 +17,4 @@
 .week th, .week td { padding: 6px 4px; border-bottom: 1px solid var(--rule); text-align: center; }
 .week th:first-child, .week td:first-child { text-align: left; }
 .weekMark { font-size: 17px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

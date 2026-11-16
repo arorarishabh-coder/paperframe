@@ -36,6 +36,10 @@ export default function Privacy() {
               portfolio holdings you enter, saved places for drive times, and, if you use the iPhone shortcut, last night&apos;s sleep times and one Reminders list.
             </li>
             <li>
+              <strong>Medicines:</strong> if you use the Medicines page, the names, doses, times and notes you enter for your family and which doses were ticked.
+              Only your account can see them; they are never sent to an AI service and never shown on family links. Removing a medicine deletes its tick history.
+            </li>
+            <li>
               <strong>Your frame:</strong> a device identifier, when it last checked in, and the pages drawn for it.
             </li>
           </ul>
