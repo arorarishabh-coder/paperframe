@@ -55,8 +55,11 @@ def test_auto_advance_partial_and_full_cadence(server, make_agent, clock):
     assert len(display.frames) - start == 9
     # 1-bit pages (live mode): seven partial page changes, then a ghost-clearing full one
     assert kinds == [True] * 7 + [False, True]
-    seen = [a["page"] for a in state.acks]
-    assert {"home", "weather", "photos", "portfolio", "news"} <= set(seen)
+    # 0.2.4: page changes are not reported; the next sync sends one ack for what's on the glass.
+    acks = len(state.acks)
+    agent.next_sync_at = 0
+    agent.step()
+    assert len(state.acks) == acks + 1 and state.acks[-1]["page"] == agent.nav.current()[0].type
 
 
 def test_clock_ticks_are_partial_and_not_acked(server, make_agent, clock):

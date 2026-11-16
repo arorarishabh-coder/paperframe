@@ -195,7 +195,7 @@ function Connected({
   const [pending, start] = useTransition();
   const online =
     frame.last_sync_at &&
-    Date.now() - new Date(frame.last_sync_at).getTime() < 5 * 60 * 1000;
+    Date.now() - new Date(frame.last_sync_at).getTime() < 25 * 3600 * 1000; // checks in once a day
   const [pushState, setPushState] = useState<"idle" | "sending" | "sent">(
     "idle",
   );

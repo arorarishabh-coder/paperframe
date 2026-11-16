@@ -379,9 +379,9 @@ def test_symlinks_in_the_agents_folder_are_never_followed(env, tmp_path):
     assert (other / f"{RID}.json").exists()
 
 
-def test_server_checked_every_two_minutes_when_online(env):
+def test_server_checked_once_a_day_when_online(env):
     d, nm, clock, _, _ = env
     calls = []
     d.reach = lambda: calls.append(1) or 1_790_000_000.0
-    run_for(d, clock, 600)
-    assert 4 <= len(calls) <= 6  # not every 15 s tick
+    run_for(d, clock, 6 * 3600)
+    assert len(calls) == 1  # 0.2.4: once a day while it answers, not every 2 minutes

@@ -33,7 +33,7 @@ log = logging.getLogger(__name__)
 UNCLAIMED_POLL_SEC = 10
 MIN_POLL_SEC = 10  # the server asks for 20 s (a story started from the phone opens quickly); 304s are tiny
 MAX_BACKOFF_SEC = 120  # back online → in sync within 2 minutes (was 30)
-OFFLINE_AFTER_SEC = 600  # no server for 10 minutes → "Offline since …" on the glass
+OFFLINE_AFTER_SEC = 600  # syncs failing for 10 minutes → "Offline since …" on the glass
 NET_CHECK_SEC = 30  # how often netd's status (setup mode) is looked at
 LAST_OK_SAVE_SEC = 1800  # persist "last in touch" at most this often (SD-card wear)
 NTP_FLAG = Path("/run/systemd/timesync/synchronized")  # timesyncd: synced since this boot
@@ -122,6 +122,9 @@ class Agent:
         self.last_ok_mono: float | None = None
         self.last_ok_epoch: float | None = None
         self.last_ok_saved = 0.0
+        # 0.2.4: the frame talks to the server once a day, so "offline" means a sync is failing
+        # (monotonic time of the first failure), not "no answer for 10 minutes".
+        self.failing_since: float | None = None
         self.net: dict[str, Any] = {}
         self.next_net_check = 0.0
         self.reported_net: dict[str, Any] | None = None  # last connection report sent to the server
@@ -178,9 +181,8 @@ class Agent:
             self.last_ok_saved = now
 
     def offline_label(self) -> str | None:
-        """ "Offline since 11:10 AM" once the server hasn't answered for OFFLINE_AFTER_SEC."""
-        ref = self.last_ok_mono if self.last_ok_mono is not None else self.boot_mono
-        if self.mono() - ref < OFFLINE_AFTER_SEC:
+        """ "Offline since 11:10 AM" once syncs have been failing for OFFLINE_AFTER_SEC."""
+        if self.failing_since is None or self.mono() - self.failing_since < OFFLINE_AFTER_SEC:
             return None
         if self.net.get("state") == "no_internet":
             return "Wi-Fi has no internet"
@@ -385,11 +387,10 @@ class Agent:
         return [r for r in read_results(self.results_dir) if r["id"] not in done]
 
     def _report_if_needed(self) -> None:
-        """Tell the server about Wi-Fi results or a changed connection without waiting for a page change."""
-        net = {k: self.net.get(k) for k in ("state", "ssid", "known", "power")}
-        results = bool(self._new_results()) or bool(self._new_command_results())
-        if (results or net != self.reported_net) and self.state.page_type and self.on_glass and self.on_glass[0][0] == "page":
-            self.reported_net = net
+        """One report per sync (0.2.4: page changes no longer report): what's on the glass, health,
+        Wi-Fi and command results. With once-a-day syncs that's one ack a day."""
+        if self.state.page_type and self.on_glass and self.on_glass[0][0] == "page":
+            self.reported_net = {k: self.net.get(k) for k in ("state", "ssid", "known", "power")}
             key = self.on_glass[0]
             self._ack(str(key[1]), str(key[2]), str(key[3]))
 
@@ -405,8 +406,11 @@ class Agent:
             self._note_online()
             self._report_if_needed()
             self.backoff = 0
+            self.failing_since = None
             self.next_sync_at = self.mono() + self._poll_interval()
         except ApiError as e:
+            if self.failing_since is None:
+                self.failing_since = self.mono()
             self.backoff = min(max(self.backoff * 2, 15), MAX_BACKOFF_SEC)
             self.next_sync_at = self.mono() + self.backoff
             log.warning("sync failed (%s); retrying in %ds", e, self.backoff)
@@ -469,9 +473,9 @@ class Agent:
 
         if content_changed:
             self.state.page_type, self.state.item_id = page.type, item.id
-            if page.type != "story":  # story turns: no SD write or server round trip between pages
+            if page.type != "story":  # story turns: no SD write between pages
                 self._save()  # only on content changes: avoid SD-card writes every minute
-                self._ack(page.type, item.id, item.etag)
+            # 0.2.4: no ack here. The server hears what's on the glass once per sync (_report_if_needed).
         return True
 
     # ------------------------------------------------------------------ loop
@@ -504,9 +508,8 @@ class Agent:
     def next_wake(self, quiet: bool) -> float:
         now = self.mono()
         candidates = [self.next_sync_at, self.next_net_check]
-        ref = self.last_ok_mono if self.last_ok_mono is not None else self.boot_mono
-        if now < ref + OFFLINE_AFTER_SEC:
-            candidates.append(ref + OFFLINE_AFTER_SEC + 0.5)  # the badge appears on time
+        if self.failing_since is not None and now < self.failing_since + OFFLINE_AFTER_SEC:
+            candidates.append(self.failing_since + OFFLINE_AFTER_SEC + 0.5)  # the badge appears on time
         if not quiet:
             d = self.nav.next_deadline(now)
             if d is not None:

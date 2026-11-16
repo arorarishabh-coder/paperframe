@@ -20,7 +20,19 @@ const STALE_MS = 10 * 60 * 1000;
  * bitmaps already rendered. Syncs never render (QA-63), except a brand-new frame's first sync;
  * if the renders are stale (no scheduler running) a refresh is queued after the response.
  */
-export async function buildManifest(settings: Settings, pushId: string | null = null, pushPage: string | null = null, fastPoll = false) {
+/**
+ * Seconds until the frame's next check-in: once a day at 11:20 UTC, 20 minutes after the daily
+ * data tick (migration 0051). User decision 2026-11-15: the frame talks to the backend once a day.
+ * Frames from 0.2.4 count "offline" only from a failed sync, so a day-long wait shows no badge.
+ */
+export function dailyPollSec(now = Date.now()): number {
+  const d = new Date(now);
+  let next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 11, 20);
+  if (next - now < 60_000) next += 86_400_000;
+  return Math.round((next - now) / 1000);
+}
+
+export async function buildManifest(settings: Settings, pushId: string | null = null, pushPage: string | null = null) {
   const rotation = settings.page_order.filter(
     (p): p is PageType => PAGE_TYPES.includes(p as PageType) && settings.pages_enabled.includes(p),
   );
@@ -52,7 +64,7 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
         manual_hold_sec: 3600,
         quiet_hours: null,
         full_refresh_every: 10, // ticks redraw gently; an occasional full refresh clears ghosting
-        poll_sec: fastPoll ? 20 : 60,
+        poll_sec: dailyPollSec(),
         push_id: pushId,
         push_page: pushId && pushPage === "routine" ? "routine" : null,
         pinned: { page: "routine", item_id: chart.item_id },
@@ -78,7 +90,7 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
         manual_hold_sec: 3600,
         quiet_hours: null,
         full_refresh_every: 6, // a clean full refresh every few turns keeps the picture crisp
-        poll_sec: 20,
+        poll_sec: dailyPollSec(),
         push_id: pushId,
         push_page: pushId && pushPage === "story" ? "story" : null,
         pinned: { page: "story", item_id: current },
@@ -118,9 +130,8 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
       manual_hold_sec: 300,
       quiet_hours: quiet,
       full_refresh_every: 8,
-      // Unchanged check-ins are a tiny 304. Every 20 s only while the owner is on the Story screen
-      // (a book opens quickly; frames from 0.2.3, older ones clamp to 30), else every minute.
-      poll_sec: fastPoll ? 20 : 60,
+      // Once a day (user decision 2026-11-15), just after the 11:00 UTC data tick.
+      poll_sec: dailyPollSec(),
       push_id: pushId,
       push_page: pushId && pushPage && rendered.some((r) => r.page === pushPage) && pages.includes(pushPage as PageType) ? pushPage : null, // "Show on frame"
       pinned: settings.pinned_photo_id ? { page: "photos", item_id: settings.pinned_photo_id } : null,

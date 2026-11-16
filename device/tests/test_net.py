@@ -66,6 +66,8 @@ def test_offline_badge_appears_after_ten_minutes_and_clears(server, make_agent, 
     assert agent.offline_label() is None
     good = agent.api.server_url
     agent.api.server_url = "http://127.0.0.1:9"  # the network goes away
+    agent.next_sync_at = 0  # 0.2.4: the badge counts from the first failed sync
+    agent.step()
     for _ in range(9):
         clock.advance(60)
         agent.step()
@@ -163,3 +165,16 @@ def test_badge_is_drawn_inside_the_bottom_margin(pages_dir):
     out = apply_overlays(base, [], __import__("datetime").datetime.now(timezone.utc), badge="Offline since 11:10 AM")
     x0, y0, x1, y1 = badge_box("Offline since 11:10 AM", 800, 480)
     assert y1 <= 26 and x1 <= 800 and out.getpixel((x0 + 2, y0 + 2)) == 0  # black label, top-right margin
+
+
+def test_no_badge_between_once_a_day_syncs(server, make_agent, clock):
+    """0.2.4: a long gap between syncs is normal, not 'offline'; nothing is sent in between."""
+    state, agent, display = claimed(server, make_agent)
+    agent.config["poll_sec"] = 86400
+    agent.next_sync_at = agent.mono() + 86400
+    acks, syncs = len(state.acks), state.syncs if hasattr(state, "syncs") else None
+    for _ in range(23):
+        clock.advance(3600)
+        agent.step()
+    assert agent.offline_label() is None
+    assert len(state.acks) == acks  # page changes don't report to the server

@@ -10,7 +10,7 @@ import release from "./release.json";
 export const COMMAND_KINDS = ["refresh", "restart", "reboot", "wifi_setup", "send_logs", "update"] as const;
 export type CommandKind = (typeof COMMAND_KINDS)[number];
 const RESEND_MS = 5 * 60e3; // a command sent but not answered is offered again (the frame dedupes by id)
-const EXPIRE_MS = 24 * 3600e3;
+const EXPIRE_MS = 48 * 3600e3; // the frame checks in once a day
 
 export const LATEST = release as { version: string; file: string; sha256: string; size: number };
 
