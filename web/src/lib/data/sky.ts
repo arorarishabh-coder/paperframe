@@ -137,9 +137,10 @@ export function skyTonight(lat: number, lon: number, timeZone: string, localDate
 
   const angle = MoonPhase(time);
   const lit = Math.round(Illumination(Body.Moon, time).phase_fraction * 100);
-  const startOfDay = zonedInstant(localDate, 0, timeZone);
-  const rise = SearchRiseSet(Body.Moon, observer, +1, startOfDay, 1)?.date ?? null;
-  const set = SearchRiseSet(Body.Moon, observer, -1, startOfDay, 1)?.date ?? null;
+  // From the time the sky is drawn for: when the Moon is up, when it sets; otherwise when it next rises (QA P1-1).
+  const up = mh.altitude > 0;
+  const set = up ? (SearchRiseSet(Body.Moon, observer, -1, time, 1)?.date ?? null) : null;
+  const rise = up ? null : (SearchRiseSet(Body.Moon, observer, +1, time, 1)?.date ?? null);
 
   return {
     place,
@@ -152,7 +153,7 @@ export function skyTonight(lat: number, lon: number, timeZone: string, localDate
       waxing: angle < 180,
       rise: clock(rise, timeZone),
       set: clock(set, timeZone),
-      up: mh.altitude > 0,
+      up,
     },
     objects,
     event: eclipseNote(noon, observer, timeZone) ?? showerNote(localDate),

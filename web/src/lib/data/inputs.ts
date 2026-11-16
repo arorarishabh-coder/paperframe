@@ -32,7 +32,7 @@ import { dosesBetween, listMeds, peopleOf, scheduledOn, SLOT_LABELS, SLOTS, yest
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
  * everything drawn. Bump RENDER_VERSION when a page layout changes so every bitmap is redrawn.
  */
-const RENDER_VERSION = "r26"; // r26: learning pages (word set, idiom, on this day, poem, night sky); r25: Word of the day + Medicines pages; r24: Events page (single-word caps); r23: Sports page; trash/recycling icons; portfolio from Schwab numbers
+const RENDER_VERSION = "r27"; // r27: QA fixes (sky moon times, event room); r26: learning pages (word set, idiom, on this day, poem, night sky); r25: Word of the day + Medicines pages; r24: Events page (single-word caps); r23: Sports page; trash/recycling icons; portfolio from Schwab numbers
 
 /** The morning briefing is on the frame from 5 AM until 9 AM, local time (7.6). */
 const MORNING_FROM = 5;

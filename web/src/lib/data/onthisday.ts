@@ -14,7 +14,7 @@ export type HistoryEvent = { year: number; text: string };
 
 // Mass deaths and atrocities are left out of a page the family glances at all day; the rest of
 // history (wars included) stays.
-const GRIM = /\b(kill(?:ed|ing|s)?|massacre[ds]?|murder(?:ed|s)?|execut(?:ed|ion)|hanged|beheaded|genocide|bomb(?:ed|ing|ings)?|terror(?:ist|ism)?|shooting|crash(?:ed|es)?|died|dead|deaths?|casualties|suicide|assassinat\w*|lynch\w*|rape\w*|abuse\w*|atrocit\w*|holocaust|famine|earthquake|tsunami|sank|sinking|explosion|exploded)\b/i;
+const GRIM = /\b(kill(?:ed|ing|s)?|massacre[ds]?|murder(?:ed|s)?|execut(?:ed|ion)|hanged|beheaded|genocide|bomb(?:ed|ing|ings)?|terror(?:ist|ism)?|shooting|crash(?:ed|es)?|died|dead|deaths?|casualties|fatalit\w*|perish\w*|lost their lives|suicide|assassinat\w*|lynch\w*|rape\w*|abuse\w*|atrocit\w*|holocaust|famine|earthquake|tsunami|sank|sinking|explosion|exploded)\b/i;
 
 export const clean = (t: string) =>
   t

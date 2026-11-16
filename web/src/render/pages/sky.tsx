@@ -66,6 +66,10 @@ export function placeLabels(objs: SkyData["objects"]) {
       { x: x - gap - w, y: y - h / 2, w, h },
       { x: x - w / 2, y: y + gap, w, h },
       { x: x - w / 2, y: y - gap - h, w, h },
+      { x: x + gap - 2, y: y + 2, w, h },
+      { x: x + gap - 2, y: y - h - 2, w, h },
+      { x: x - gap - w + 2, y: y + 2, w, h },
+      { x: x - gap - w + 2, y: y - h - 2, w, h },
     ];
     const inFrame = (b: Box) => b.x >= 4 && b.x + b.w <= COL - 8 && b.y >= TOP - 22 && b.y + b.h <= 476;
     const box = tries.find((b) => inFrame(b) && !placed.some((p) => overlaps(p, b))) ?? null;
@@ -86,8 +90,8 @@ export function SkyPage({ data, profile }: { data: SkyData; profile: PanelProfil
   const eventLines = data.event ? wrapLines(data.event, right / (16 * 0.55)) : 0;
   // Rows that fit between the Moon block and the event at the foot (each row ~30px).
   const COLUMN_H = 470 - (TOP - 12);
-  const fixed = 46 + 74 + 40 + (data.event ? eventLines * 21 + 22 : 0);
-  const list = lookFor(data.objects, Math.max(1, Math.min(7, Math.floor((COLUMN_H - fixed) / 30))));
+  const fixed = 50 + 78 + 44 + (data.event ? eventLines * 21 + 24 : 0);
+  const list = lookFor(data.objects, Math.max(0, Math.min(7, Math.floor((COLUMN_H - fixed) / 34))));
   const moonLine = data.moon.up ? (data.moon.set ? `Up now, sets ${data.moon.set}` : "Up all night") : data.moon.rise ? `Rises ${data.moon.rise}` : "Not up tonight";
   return (
     <Page width={profile.width} height={profile.height} style={{ padding: `26px ${PAD}px 20px`, position: "relative" }}>
@@ -159,7 +163,7 @@ export function SkyPage({ data, profile }: { data: SkyData; profile: PanelProfil
         <div style={{ display: "flex", alignItems: "center", marginTop: 16, borderTop: `${HAIR}px solid ${INK}`, paddingTop: 12 }}>
           <MoonIcon lit={data.moon.lit} waxing={data.moon.waxing} size={46} />
           <div style={{ display: "flex", flexDirection: "column", marginLeft: 14 }}>
-            <Text style={{ fontSize: 20, fontWeight: 400 }}>{`${data.moon.phase} · ${data.moon.lit}% lit`}</Text>
+            <Text style={{ fontSize: 20, fontWeight: 500 }}>{`${data.moon.phase} · ${data.moon.lit}% lit`}</Text>
             <Text style={{ fontSize: 16, marginTop: 2 }}>{moonLine}</Text>
           </div>
         </div>
@@ -168,7 +172,7 @@ export function SkyPage({ data, profile }: { data: SkyData; profile: PanelProfil
           {list.length ? (
             list.map((o, i) => (
               <div key={i} style={{ display: "flex", alignItems: "baseline", marginTop: 6 }}>
-                <Text style={{ fontSize: o.kind === "planet" ? 20 : 18, fontWeight: o.kind === "planet" ? 400 : 500 }}>{o.name}</Text>
+                <Text style={{ fontSize: o.kind === "planet" ? 20 : 18, fontWeight: 500 }}>{o.name}</Text>
                 <Text style={{ fontSize: 16, marginLeft: 8 }}>{fitWords(`${o.dir}, ${heightWords(o.alt)}`, Math.floor((right - textWidth(o.name) * 11) / 9), 1)}</Text>
               </div>
             ))

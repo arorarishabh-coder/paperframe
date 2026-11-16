@@ -283,4 +283,18 @@
 - Word: `lib/words.ts` (107 words, original examples, origins only where established), `render/pages/word.tsx`, `scripts/check-words.ts` (all fit untrimmed, no repeats).
 - Medicines: 0052 (`meds`, `med_doses`, owner-only RLS incl. is_invited; `meds`/`word` in page lists, on for existing frames), `lib/meds.ts`, `render/pages/meds.tsx` (paginated, never cuts medicine text), `/app/meds` (Today/Yesterday ticks, week view, add/edit/remove with confirm), Meds nav tab, privacy section.
 - QA (general-purpose reviewer as prd-qa, docs/qa/QA-2026-11-15-word-meds.md): no P0; 3 frame-layout P1s + 1 word fact fixed, P2/P3s fixed (see report). rls-check 179/179, typecheck/lint clean, samples inspected.
-- **Deploy blocked by the permission check**: migration 0052 is live but the app isn't, so saving Settings on prod fails ("Page order is incomplete") until deployed. Waiting for the user's OK.
+- Deployed to production 2026-11-15 after the user said "deploy".
+
+## 2026-11-16: learning pages (more words, idioms, On this day, poem, night sky)
+- User: "I want it to be multiple words per day… Can we do multiple words per hour?" then "build idioms, on this day in history, a poem everyday, nightsky tonight. and 1 word every min" and "the information for word every min needs to be cached and we cannot refresh from server".
+- Everything is drawn once at the 11:00 UTC tick and carried in the frame's one daily sync; the frame turns through cards itself (`rotate_on_visit`), so no extra server contact. No device change.
+- Words: list grown to 266; `wordSetFor` = 20 cards a day (5 new + the new words from 1, 3 and 7 days ago, interleaved), tagged "New today / From yesterday / …" with "n of 20". Item ids `word-1…20` (numeric sort in the manifest and preview).
+- "A word between every page" (`settings.word_between`, 0053, on for existing users because the user asked): the manifest puts the Word page after every other page; with the user's 30 s pages that is a new word every minute and other pages come round half as often. Toggle in Settings → Timing. Simulated with the real device navigator: word-2, weather, word-3, news, word-4…
+- Idioms: `lib/idioms.ts` (116, origins only where documented; folk etymologies left out), 2 new + yesterday's 2 a day.
+- On this day: `lib/data/onthisday.ts`, Wikipedia's "selected anniversaries" feed (the Main Page list), one call per date for everyone, cached in `ai_cache`; deaths/disasters/atrocities filtered out; up to 6 a day, credited CC BY-SA.
+- Poem of the day: 284 short public-domain poems from PoetryDB (Project Gutenberg text), picked by hand, built by `scripts/build-poems.mjs` into `lib/poems-data.ts`; season-named poems only in their season; no line ever wraps (size 16–24px).
+- Night sky: `lib/data/sky.ts` with astronomy-engine (MIT, no API): sunset, full dark, Moon phase/rise/set, planets and bright stars up ~75 min after sunset on a dome chart, meteor-shower peaks and eclipses (checked: Leonids 17 Nov, partial lunar eclipse 27 Aug 2026 11:12 PM CDT).
+- Also: Settings copy now says changes reach the frame at its morning check-in (was "within 5 minutes"); privacy page lists Wikipedia.
+- Checks: typecheck/lint/build clean; `check-words` covers words, idioms, poems (0 problems); rls-check 179/179; samples inspected.
+- 0053 applied; deployed by the user; frame refreshed once (synced, word-1 → home → word-2). Weather fetch from Vercel to Open-Meteo failing since the 11:00 tick ("fetch failed"), so no Weather page today.
+- QA (docs/qa/QA-2026-11-16-learning-pages.md): 2 sky P1s + facts fixed (r27), committed; needs a deploy.
