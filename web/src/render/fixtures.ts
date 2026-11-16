@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { RenderInput } from "./index";
 import type { Clock, Now } from "./types";
+import { fitMeds } from "./pages/meds";
 
 /** Sample data for previews and visual QA — no API keys needed. Mirrors the design file's sample content. */
 const fixture = (f: string) => readFileSync(path.join(process.cwd(), "fixtures", f));
@@ -534,6 +535,44 @@ export function stressInputs(): Record<string, RenderInput> {
           { label: "Mom & Dad, Chandigarh", tz: "Asia/Kolkata", time: "12:00", ampm: "AM", date: "Mon, Oct 5", offset: "+10 h 30 m" },
           { label: "San Francisco", tz: "America/Los_Angeles", time: "11:30", ampm: "AM", date: "Sun, Oct 4", offset: "−2 h" },
         ],
+      },
+    },
+    word: {
+      type: "word",
+      data: { clock, word: "petrichor", pos: "noun", say: "PET-ri-kor", meaning: "The earthy smell that rises when rain falls on dry ground.", example: "After a month without rain, the first storm filled the street with petrichor.", origin: "Coined in 1964 from Greek petra (stone) and ichor, the fluid in the veins of the gods." },
+    },
+    "stress-word-long": {
+      type: "word",
+      data: { clock, word: "sesquipedalian", pos: "adjective", say: "ses-kwi-pe-DAY-lee-an", meaning: "The idea that only your own mind is sure to exist; extreme self-absorption, said at length for testing.", example: "A bout of lethologica left him describing it as “the thing for the soup”, which nobody at the table understood.", origin: "From medieval Latin quinta essentia, a “fifth element” beyond earth, air, fire and water, which alchemists sought." },
+    },
+    "stress-word-noorigin": { type: "word", data: { clock, word: "wistful", pos: "adjective", say: "WIST-ful", meaning: "Full of a gentle, sad longing.", example: "She gave a wistful look at the beach photos from last summer." } },
+    meds: {
+      type: "meds",
+      data: {
+        clock,
+        slots: [{ key: "morning", label: "Morning" }, { key: "evening", label: "Evening" }, { key: "bedtime", label: "Bedtime" }],
+        people: [
+          { name: "Dad", cells: [[{ name: "Vitamin D", dose: "2000 IU", note: "with breakfast" }, { name: "Omega-3", dose: "1 capsule", note: null }], [{ name: "Metformin", dose: "500 mg", note: "with dinner" }], []] },
+          { name: "Mom", cells: [[{ name: "Iron", dose: "65 mg", note: null }], [], [{ name: "Magnesium", dose: "200 mg", note: null }]] },
+          { name: "Ava", cells: [[{ name: "Kids multivitamin", dose: "1 gummy", note: null }], [], []] },
+        ],
+        more: 0,
+        yesterday: "Not ticked yesterday: Omega-3 (Dad, morning), Magnesium (Mom, bedtime)",
+      },
+    },
+    "stress-meds-full": {
+      type: "meds",
+      data: {
+        clock,
+        slots: ["Morning", "Midday", "Evening", "Bedtime"].map((label) => ({ key: label.toLowerCase(), label })),
+        ...fitMeds(
+          ["Grandpa Harbhajan", "Grandma", "Dad", "Mom", "Ava", "Leo"].map((name, i) => ({
+            name,
+            cells: [0, 1, 2, 3].map((c) => (c % 2 === i % 2 ? [{ name: "Levothyroxine sodium", dose: "100 mcg", note: "30 min before food" }, { name: "Vitamin B12", dose: null, note: null }] : [])),
+          })),
+          4,
+        ),
+        yesterday: "Yesterday: all 14 ticked",
       },
     },
     "stress-world-6": {

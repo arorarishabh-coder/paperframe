@@ -233,6 +233,22 @@ await check("B cannot delete A's stored photo", B, "delete from storage.objects 
 await check("B cannot rename A's stored photo", B, "update storage.objects set name='x' where bucket_id='photos'", "ok:0");
 await check("users cannot read the server's renders bucket", A, "select name from storage.objects where bucket_id='renders'", "rows:0");
 // Scheduler (0010): app users can't fire the tick, read its secrets, see the job or make HTTP calls.
+console.log("-- medicines (0052: health data, owner-only)");
+const MA = "00000000-0000-4000-c000-0000000000a1", MB = "00000000-0000-4000-c000-0000000000b1";
+await c.query("insert into meds (id, user_id, person, name, slots) values ($1,$2,'Dad','ZZ-Vitamin',array['morning']), ($3,$4,'Mom','ZZ-Iron',array['evening'])", [MA, A, MB, B]);
+await check("A sees only own medicines", A, "select id from meds", "rows:1");
+await check("B cannot read A's medicine", B, "select id from meds where id=$1", "rows:0", [MA]);
+await check("B cannot change A's medicine", B, "update meds set name='x' where id=$1", "ok:0", [MA]);
+await check("B cannot delete A's medicine", B, "delete from meds where id=$1", "ok:0", [MA]);
+await check("B cannot add a medicine as A", B, "insert into meds (user_id, person, name, slots) values ($1,'x','y',array['morning'])", (g) => g.startsWith("error:42501"), [A]);
+await check("A adds own medicine", A, "insert into meds (user_id, person, name, slots) values ($1,'Ava','ZZ-Multi',array['morning','bedtime'])", "ok:1", [A]);
+await check("medicine rejects an unknown time of day", A, "insert into meds (user_id, person, name, slots) values ($1,'Ava','ZZ',array['noonish'])", "error:23514", [A]);
+await check("A ticks own dose", A, "insert into med_doses (user_id, med_id, day, slot) values ($1,$2,'2026-11-15','morning')", "ok:1", [A, MA]);
+await check("A cannot tick a dose on B's medicine", A, "insert into med_doses (user_id, med_id, day, slot) values ($1,$2,'2026-11-15','evening')", (g) => g.startsWith("error:42501"), [A, MB]);
+await check("B cannot tick a dose as A", B, "insert into med_doses (user_id, med_id, day, slot) values ($1,$2,'2026-11-15','morning')", (g) => g.startsWith("error:42501"), [A, MA]);
+await check("uninvited cannot add medicines", C, "insert into meds (user_id, person, name, slots) values ($1,'x','y',array['morning'])", (g) => g.startsWith("error:42501"), [C]);
+await check("anon cannot read medicines", "anon", "select * from meds", denied);
+await check("anon cannot read doses", "anon", "select * from med_doses", denied);
 await check("user cannot fire the job tick", A, "select private.call_tick()", "error:42501");
 await check("anon cannot fire the job tick", "anon", "select private.call_tick()", "error:42501");
 await check("user cannot read Vault secrets", A, "select name from vault.decrypted_secrets", "error:42501");

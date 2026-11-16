@@ -1,4 +1,4 @@
-export type PageType = "morning" | "agenda" | "day" | "home" | "world" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders" | "story" | "routine" | "sports" | "events";
+export type PageType = "morning" | "agenda" | "day" | "home" | "world" | "weather" | "photos" | "portfolio" | "news" | "notes" | "commute" | "reminders" | "story" | "routine" | "sports" | "events" | "word" | "meds";
 
 /** Local events near the frame (2026-10-07), worded for the page. */
 export type EventsData = {
@@ -156,4 +156,24 @@ export type NewsData = {
   clock: Clock;
   edition: string; // "Morning"
   stories: { kicker: string; title: string; body: string; image?: Buffer }[]; // 3
+};
+
+/** Word of the day (lib/words.ts): one uncommon English word, its meaning, an example and its origin. */
+export type WordData = {
+  clock: Clock;
+  word: string;
+  pos: string; // "noun"
+  say: string; // "PET-ri-kor"
+  meaning: string;
+  example: string;
+  origin?: string;
+};
+
+/** Today's medicines and vitamins by person and time of day; yesterday's untickeds at the foot. */
+export type MedsData = {
+  clock: Clock;
+  slots: { key: string; label: string }[]; // only the times of day used today
+  people: { name: string; cells: { name: string; dose: string | null; note: string | null }[][] }[]; // cells[i] = slots[i]
+  more: number; // people left out for space
+  yesterday: string | null; // "Yesterday: all 6 ticked" / "Not ticked yesterday: Vitamin D (Ravi, morning)"
 };

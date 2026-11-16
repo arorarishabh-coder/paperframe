@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { RenderInput } from "@/render";
-import type { AgendaData, DayData, WorldData, Clock, CommuteData, HomeData, MorningData, NewsData, NotesData, Now, PageType, PortfolioData, RemindersData, RoutineData, SportsData, EventsData } from "@/render/types";
+import type { AgendaData, DayData, WorldData, WordData, MedsData, Clock, CommuteData, HomeData, MorningData, NewsData, NotesData, Now, PageType, PortfolioData, RemindersData, RoutineData, SportsData, EventsData } from "@/render/types";
 import { noteWhen } from "@/lib/notes-text";
 import { cleanWorldClocks, worldPlace } from "@/lib/world-clocks";
 import { loadDoodle } from "@/lib/doodle";
@@ -19,6 +19,9 @@ import { cleanTeams, loadSnapshots } from "./sports";
 import { choiceOf, loadEvents, WHEN_LABELS } from "./events";
 import { describeWeather } from "@/render/weather-codes";
 import { PORTFOLIO_ROWS } from "@/render/pages/portfolio";
+import { fitMeds } from "@/render/pages/meds";
+import { wordFor } from "@/lib/words";
+import { dosesBetween, listMeds, peopleOf, scheduledOn, SLOT_LABELS, SLOTS, yesterdaySummary } from "@/lib/meds";
 
 /**
  * Turns a user's live data into render inputs, one per frame item, each with a fingerprint of
@@ -603,6 +606,38 @@ export async function pageItems(s: Settings & { city: string | null; lat: number
     };
     // Fingerprint without the "updated" time: the page redraws when a score or schedule changes.
     items.push({ page: "sports", item_id: "sports", hash: fingerprint({ teams: data.teams, dateKey }), build: async () => ({ type: "sports", data }) });
+  }
+
+  // ---------------------------------------------------------------- Word of the day (fixed list, no AI)
+  {
+    const today = localParts(s.timezone).date;
+    const w = wordFor(today);
+    const data: WordData = { clock: clockOnly, ...w };
+    items.push({ page: "word", item_id: "word", hash: fingerprint({ w, dateKey }), build: async () => ({ type: "word", data }) });
+  }
+
+  // ---------------------------------------------------------------- Medicines: today's plan (ticks are in the app)
+  const meds = await listMeds(uid);
+  if (meds.length) {
+    const today = localParts(s.timezone).date;
+    const todays = meds.filter((m) => scheduledOn(m, today));
+    const slots = SLOTS.filter((sl) => todays.some((m) => m.slots.includes(sl)));
+    const people = peopleOf(todays).map((name) => ({
+      name,
+      cells: slots.map((sl) => todays.filter((m) => m.person === name && m.slots.includes(sl)).map((m) => ({ name: m.name, dose: m.dose, note: m.note }))),
+    }));
+    const fit = fitMeds(people, slots.length);
+    const y = yesterdaySummary(meds, await dosesBetween(uid, addDays(today, -1), addDays(today, -1)), today, s.timezone);
+    const yesterday = !y
+      ? null
+      : !y.missed.length
+        ? `Yesterday: all ${y.due} ticked`
+        : y.missed.length === y.due
+          ? "Yesterday: nothing was ticked"
+          : `Not ticked yesterday: ${y.missed.map((x) => `${x.name} (${x.person}, ${SLOT_LABELS[x.slot].toLowerCase()})`).join(", ")}`;
+    const data: MedsData = { clock: clockOnly, slots: slots.map((k) => ({ key: k, label: SLOT_LABELS[k] })), people: fit.people, more: fit.more, yesterday };
+    // Nothing due today (e.g. a weekly pill on another day): no page.
+    if (slots.length) items.push({ page: "meds", item_id: "meds", hash: fingerprint({ data: { ...data, clock: null }, dateKey }), build: async () => ({ type: "meds", data }) });
   }
 
   // ---------------------------------------------------------------- kids' routine (only during its window)

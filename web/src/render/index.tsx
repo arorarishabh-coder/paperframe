@@ -5,7 +5,7 @@ import { Resvg } from "@resvg/resvg-js";
 import { getFonts } from "./fonts";
 import { pngDataUri, prepareImage, toPanelLevels } from "./dither";
 import { DEFAULT_PROFILE, type PanelProfile } from "./profile";
-import type { AgendaData, DayData, WorldData, CommuteData, HomeData, MorningData, NewsData, NotesData, PhotoData, PortfolioData, RemindersData, RoutineData, SportsData, StoryData, WeatherData, EventsData } from "./types";
+import type { AgendaData, DayData, WorldData, WordData, MedsData, CommuteData, HomeData, MorningData, NewsData, NotesData, PhotoData, PortfolioData, RemindersData, RoutineData, SportsData, StoryData, WeatherData, EventsData } from "./types";
 import { StoryPage } from "./pages/story";
 import { RoutinePage } from "./pages/routine";
 import { SportsPage } from "./pages/sports";
@@ -22,6 +22,8 @@ import { RemindersPage } from "./pages/reminders";
 import { AgendaPage } from "./pages/agenda";
 import { DayPage } from "./pages/day";
 import { WorldPage } from "./pages/world";
+import { WordPage } from "./pages/word";
+import { MedsPage } from "./pages/meds";
 import overlaysJson from "./overlays.json";
 
 export type Overlay = { kind: "clock"; box: number[]; baseline: number; size: number; [k: string]: unknown };
@@ -47,7 +49,9 @@ export type RenderInput =
   | { type: "story"; data: StoryData }
   | { type: "routine"; data: RoutineData }
   | { type: "sports"; data: SportsData }
-  | { type: "events"; data: EventsData };
+  | { type: "events"; data: EventsData }
+  | { type: "word"; data: WordData }
+  | { type: "meds"; data: MedsData };
 
 export type RenderedPage = { png: Buffer; etag: string };
 
@@ -105,6 +109,10 @@ async function buildElement(input: RenderInput, profile: PanelProfile): Promise<
       return <DayPage data={input.data} profile={profile} />;
     case "world":
       return <WorldPage data={input.data} profile={profile} />;
+    case "word":
+      return <WordPage data={input.data} profile={profile} />;
+    case "meds":
+      return <MedsPage data={input.data} profile={profile} />;
   }
 }
 
