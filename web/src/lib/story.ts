@@ -5,6 +5,7 @@ import { renderPage } from "@/render";
 import { storyById } from "@/render/story";
 import { STORY_ART_VERSION } from "@/render/story/parts";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { wakeUserFrames } from "@/lib/device/wake";
 
 /**
  * Story time (2026-10-06): a picture book on the frame, pages turned from the phone. Starting a
@@ -53,6 +54,7 @@ async function renderStory(userId: string, storyId: string): Promise<void> {
 /** Ask the frame to check in now (it picks up the book and opens it, or goes back to its pages). */
 async function nudgeFrame(userId: string, page: "story" | null) {
   await createAdminClient().from("devices").update({ push_requested_at: new Date().toISOString(), push_page: page }).eq("user_id", userId);
+  await wakeUserFrames(userId);
 }
 
 export async function startStory(userId: string, storyId: string): Promise<StorySession> {

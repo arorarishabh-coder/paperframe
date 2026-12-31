@@ -298,3 +298,12 @@
 - Checks: typecheck/lint/build clean; `check-words` covers words, idioms, poems (0 problems); rls-check 179/179; samples inspected.
 - 0053 applied; deployed by the user; frame refreshed once (synced, word-1 → home → word-2). Weather fetch from Vercel to Open-Meteo failing since the 11:00 tick ("fetch failed"), so no Weather page today.
 - QA (docs/qa/QA-2026-11-16-learning-pages.md): 2 sky P1s + facts fixed (r27), committed; needs a deploy.
+
+## 2026-12-31: Sync now (device 0.2.5)
+- User: "refresh it now. I do not want to wait till morning" (several times for notes and stories; Claude restarted the agent over ssh each time), then "yes build the sync now button". Picked a quiet Supabase Realtime line over 5-minute polling or a held Vercel request.
+- Server: `lib/device/wake.ts` (topic = HMAC of the device id with the new `WAKE_SECRET`, set locally + Vercel prod), `config.wake` in the sync manifest, broadcasts from the push route (button renamed "Sync now"; `{woken}` drives the "in a few seconds" vs "morning check-in" message, gated on agent ≥ 0.2.5), story start/stop, new notes and routine jumps.
+- Device 0.2.5: `wake.py` (Phoenix join + 25 s heartbeat; ≤ 1 sync per 10 s and 20 an hour; backoff resets only after 60 s up; `wake` never saved to the SD card); install.sh + OTA updater install `python3-websocket` (already apt-installed on the user's Pi).
+- Live test against the real Supabase: signal in 0.26 s, still arriving after the heartbeat.
+- QA (general-purpose reviewer as prd-qa): no P0. Fixed P1 (OTA frames lacking the package; docs: PLAN decision + CONTRACTS "Sync now") and P2s (hourly cap, `wake` off the SD card, routine wakes only for changed rows, separate WAKE_SECRET, softer copy, backoff reset). Sync never breaks without WAKE_SECRET (no `wake` sent).
+- Checks: device tests 115 passed; typecheck, lint, build clean.
+- Next: Vercel prod deploy, then Pi 0.2.5 via deploy.sh, then on-glass test of Sync now.

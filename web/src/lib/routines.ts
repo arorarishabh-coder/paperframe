@@ -6,6 +6,7 @@ import type { Clock, RoutineData } from "@/render/types";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { kidMessage } from "@/lib/data/ai";
 import { bandOf, bankMessage, kidSafe } from "@/lib/routine-messages";
+import { wakeFrames } from "@/lib/device/wake";
 
 /**
  * Kids' routine chart (2026-10-07). A routine shows on the frame only during its window on its
@@ -149,12 +150,14 @@ export async function redrawRoutineNow(userId: string, r: Routine, timeZone: str
 /** When a routine's window opens, the frame jumps to its chart once (per routine per day). */
 export async function jumpToRoutine(userId: string, r: Routine, timeZone: string, kind: "chart" | "results" = "chart") {
   const tag = `${kind === "results" ? "results-" : ""}${r.id}:${localParts(timeZone).date}`;
-  const { error } = await createAdminClient()
+  const { data, error } = await createAdminClient()
     .from("devices")
     .update({ push_requested_at: new Date().toISOString(), push_page: "routine", routine_pushed: tag })
     .eq("user_id", userId)
-    .or(`routine_pushed.is.null,routine_pushed.neq."${tag}"`);
+    .or(`routine_pushed.is.null,routine_pushed.neq."${tag}"`)
+    .select("id");
   if (error) console.error("routine jump failed:", error.message);
+  else if (data?.length) await wakeFrames(data.map((d) => d.id as string)); // only frames that weren't told yet
 }
 
 // ---------------------------------------------------------------- results (habit tracker, 2026-10-07)

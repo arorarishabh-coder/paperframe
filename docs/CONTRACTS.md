@@ -180,3 +180,9 @@ settings · devices · photos · caption_history · portfolio_lots · quotes · 
 ## Kids' routine results (2026-10-07)
 - `routines.results_time` (null = off, opt-in), `child_age`, `ai_messages` (default false, 0049). The results time must fall outside the routine's window and by 23:00.
 - `routine_messages` one per routine + day, regenerated when `done_key` (the ticked steps) changes. AI (Haiku, 8 s, no retries) only when `ai_messages`; it gets age, morning/evening, step labels with the child's name removed, and counts; never the name. Every message passes `kidSafe`, else the vetted bank.
+
+## Sync now (2026-12-31, device 0.2.5)
+- Sync manifest `config.wake = {url, key, topic}` (only when `WAKE_SECRET` is set): `url` = the project's Supabase Realtime websocket, `key` = the public anon key, `topic` = `wake:` + first 40 hex of HMAC-SHA256(`WAKE_SECRET`, `paperframe-wake:<device id>`) (`web/src/lib/device/wake.ts`). The frame never saves `wake` to the SD card.
+- Frame (`device/paperframe/wake.py`): joins `realtime:<topic>` (Phoenix vsn 1.0.0, public broadcast), heartbeats every 25 s, and on a broadcast with event `sync` queues `sync_now` (at most one every 10 s, 20 an hour). Backoff 5/15/60/300 s; it resets only after the line stays up 60 s. Without `python3-websocket` it just syncs daily (OTA updates install the package).
+- Server: `wakeFrames(ids)` POSTs `/realtime/v1/api/broadcast` with the service key (4 s timeout, never throws). Callers: `POST /api/device/push` (answers `{ok, woken}`), story start/stop, new note (in `after()`), routine jump (only frames whose row changed).
+- Nothing but "sync" goes over the line: content still comes from `GET /api/device/sync` over the frame's own token, so someone who learned a topic could at most trigger capped syncs.

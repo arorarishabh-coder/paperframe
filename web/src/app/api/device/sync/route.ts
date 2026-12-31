@@ -5,6 +5,7 @@ import { ensureSettings } from "@/lib/settings";
 import { pendingWifi } from "@/lib/device/wifi";
 import { commandsFor, LATEST } from "@/lib/device/commands";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { wakeConfig } from "@/lib/device/wake";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,8 +40,10 @@ export async function GET(req: Request) {
   const { body } = await buildManifest(settings, device.push_requested_at, device.push_page);
   // Networks added in the app ("before you move") and remote commands: only to this frame and
   // its current owner, over its own token. The latest software version lets the frame say "update available".
+  // wake: the frame's secret Sync-now topic (lib/device/wake.ts), only to this frame.
   const [wifi, commands] = await Promise.all([pendingWifi(device.id, device.user_id), commandsFor(device.id, device.user_id)]);
   const extra = { ...(wifi.length ? { wifi_add: wifi } : {}), ...(commands.length ? { commands } : {}), latest_version: LATEST.version };
-  const full = { ...body, config: { ...body.config, ...extra } };
+  const wake = wakeConfig(device.id);
+  const full = { ...body, config: { ...body.config, ...extra, ...(wake ? { wake } : {}) } };
   return reply(full, etagOf(full), req);
 }

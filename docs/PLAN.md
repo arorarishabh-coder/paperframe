@@ -14,6 +14,8 @@ Source of truth: [PRD.md](PRD.md). Deadline: Sun 2026-09-27 night.
 - AI: **Claude** (`claude-haiku-5-5`, moved from Haiku 4.5 on 2026-10-18 to cut cost) server-side only.
 - Keys in `web/.env.local`: Supabase (URL, anon, service role), Anthropic, Finnhub, `NEXT_PUBLIC_SITE_URL`, `CRON_SECRET`. **Still needed:** a Google OAuth client, entered in the Supabase dashboard (not the env file).
 
+- **2026-12-31 Sync now:** the frame still syncs once a day (2026-11-15), but from device 0.2.5 it keeps one idle Supabase Realtime line (not Vercel; ~25 s heartbeat) on a per-frame secret topic. The app's Sync now / Show on frame, new notes, a story starting or ending and a routine opening broadcast "sync" on it, and the frame syncs at once. User picked this over 5-minute polling or a held Vercel request.
+
 ## PRD gaps / risks (resolve before or during build)
 - [x] **Panel input** (resolved: GPIO buttons, `device/paperframe/buttons.py`): most Waveshare/IT8951 panels have no touch. "Swipe on panel" → GPIO buttons (up/down/left/right) or auto-advance only. Confirm hardware.
 - [ ] **Reuters RSS** (Phase 3) public feeds were retired in 2020 — treat as fallback-only; primary = BBC, NPR, Guardian, TechCrunch, Ars. AP has no official RSS.

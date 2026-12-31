@@ -175,10 +175,22 @@ class Updater:
             shutil.rmtree(staging, ignore_errors=True)
         self.run(["chown", "-R", "root:root", str(self.app / "paperframe")], check=False)
         self.run(["chmod", "-R", "u=rwX,go=rX", str(self.app / "paperframe")], check=False)
+        self._ensure_packages()
         self.run(["systemctl", "daemon-reload"], check=False)
         self.run(["systemctl", "restart", "paperframe.service"], check=False)
         log.info("update %s → %s installed; restarting", current, version)
         return True, f"installing {version}", True
+
+    def _ensure_packages(self) -> None:
+        """Debian packages a newer agent needs that frames updated over the air never got from
+        install.sh (0.2.5: python3-websocket for Sync now). Best effort: without it the frame
+        still works and syncs once a day."""
+        try:
+            if self.run(["python3", "-c", "import websocket"], capture_output=True, check=False).returncode == 0:
+                return
+            self.run(["apt-get", "install", "-y", "-qq", "python3-websocket"], capture_output=True, check=False, timeout=600, env={**os.environ, "DEBIAN_FRONTEND": "noninteractive"})
+        except Exception as e:  # never fail an update over an optional package
+            log.warning("could not install python3-websocket: %s", e)
 
     def _restarts(self) -> int:
         r = self.run(["systemctl", "show", "-p", "NRestarts", "--value", "paperframe.service"], capture_output=True, text=True, check=False)

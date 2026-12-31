@@ -7,6 +7,7 @@ import { renderUser } from "@/lib/data/jobs";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteDoodles, doodlePath, storeDoodle } from "@/lib/doodle";
 import { decryptToken, encryptToken } from "@/lib/data/oauth";
+import { wakeUserFrames } from "@/lib/device/wake";
 
 export { DOODLE_H, DOODLE_W, AUTHOR_MAX, FAMILY_LIFETIMES, NOTE_LIFETIMES, NOTE_MAX, cleanNoteText, expiryFor, noteUntil, noteWhen, type NoteLifetime } from "./notes-text";
 
@@ -91,6 +92,7 @@ export function showNewNote(userId: string) {
         .update({ push_requested_at: new Date().toISOString(), push_page: "notes" })
         .eq("user_id", userId)
         .or(`push_requested_at.is.null,push_requested_at.lt.${recent},push_page.eq.notes`);
+      await wakeUserFrames(userId);
     } catch (e) {
       console.error("note render/push failed:", e);
     }

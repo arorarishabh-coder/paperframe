@@ -2,13 +2,15 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isAllowed, NOT_INVITED } from "@/lib/access";
 import { allow } from "@/lib/device/rate-limit";
+import { wakeFrames } from "@/lib/device/wake";
 
 const PAGES = ["morning", "agenda", "day", "meds", "home", "world", "weather", "photos", "portfolio", "sports", "events", "news", "word", "idiom", "history", "poem", "sky", "notes", "commute", "reminders"];
 
 export const runtime = "nodejs";
 
 /**
- * "Push now": the owner's frame redraws at its next check-in (within a minute).
+ * "Sync now": the owner's frame checks in at once (woken over its Realtime topic, lib/device/wake.ts)
+ * and redraws; if the wake doesn't get through, at its daily check-in.
  * With `page` ("Show on frame"), it also jumps to that page and holds it like a button press.
  */
 export async function POST(req: Request) {
@@ -32,5 +34,6 @@ export async function POST(req: Request) {
     .select("id")
     .maybeSingle();
   if (!data) return Response.json({ error: "Frame not found on your account." }, { status: 404 });
-  return Response.json({ ok: true });
+  const woken = await wakeFrames([id]);
+  return Response.json({ ok: true, woken });
 }

@@ -199,7 +199,12 @@ function Connected({
   const [pushState, setPushState] = useState<"idle" | "sending" | "sent">(
     "idle",
   );
-  // Which push is in flight / last sent: null = plain "Push now", else a page ("Show on frame").
+  // Sync now (0.2.5): the frame is woken over its Realtime line; older frames wait for the morning.
+  const [woken, setWoken] = useState(false);
+  const canWake =
+    !!frame.agent_version &&
+    frame.agent_version.localeCompare("0.2.5", "en", { numeric: true }) >= 0;
+  // Which push is in flight / last sent: null = plain "Sync now", else a page ("Show on frame").
   const [pushPage, setPushPage] = useState<string | null>(null);
 
   async function pushNow(page: string | null = null) {
@@ -216,6 +221,7 @@ function Connected({
       setPushState("idle");
       return setError(body.error ?? "Couldn't reach the frame. Try again.");
     }
+    setWoken(!!body.woken && canWake);
     setPushState("sent");
   }
 
@@ -356,13 +362,17 @@ function Connected({
         >
           {pushState === "sending" && pushPage === null
             ? "Sending…"
-            : "Push now"}
+            : "Sync now"}
         </button>
         {pushState === "sent" ? (
           <span className={styles.deviceHelp} role="status">
-            {pushPage
-              ? `Sent. ${PAGE_NAMES[pushPage] ?? pushPage} appears within a minute and stays for 5 minutes.`
-              : "Sent. Your frame redraws within a minute."}
+            {woken
+              ? pushPage
+                ? `Sent. ${PAGE_NAMES[pushPage] ?? pushPage} should appear in a few seconds and stays for 5 minutes.`
+                : "Sent. Your frame should update in a few seconds."
+              : pushPage
+                ? `Saved. ${PAGE_NAMES[pushPage] ?? pushPage} appears at the frame's morning check-in.`
+                : "Saved. Your frame updates at its morning check-in."}
           </span>
         ) : null}
       </div>

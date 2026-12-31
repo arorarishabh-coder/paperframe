@@ -24,6 +24,7 @@ from .netstatus import CMD_RESULTS_DIR, RESULTS_DIR, ROOT_COMMANDS, read_command
 from .overlay import apply_overlays, clock_region, has_clock
 from .quiet import in_quiet_hours
 from .story import StoryListener
+from .wake import WakeListener
 from .refresh import RefreshPolicy
 from .screens import claim_screen, message_screen, wifi_setup_screen
 from .state import StateStore
@@ -95,6 +96,7 @@ class Agent:
         ntp_synced: Callable[[], bool] | None = None,
         net_status: Callable[[], dict[str, Any]] | None = None,
         story_listener: Any = None,
+        wake_listener: Any = None,
     ):
         self.cfg = cfg
         self.display = display
@@ -139,6 +141,8 @@ class Agent:
         self.running = True
         # Story time: a waiting request follows the phone's page turns (see story.py).
         self.story = story_listener or StoryListener(cfg.server_url, lambda: self.state.token, self.events)
+        # Sync now: one idle Supabase Realtime line; a "sync" signal makes the frame check in (see wake.py).
+        self.wake = wake_listener or WakeListener(self.events)
 
     # ------------------------------------------------------------------ helpers
     @staticmethod
@@ -249,7 +253,8 @@ class Agent:
             if isinstance(req, dict) and req.get("id") not in handled:
                 write_request(self.requests_dir, req)
         self.state.claim_code = None
-        self.state.manifest = manifest
+        # Saved to the SD card without the Sync-now topic (it arrives again with every sync).
+        self.state.manifest = {**manifest, "config": {k: v for k, v in config.items() if k != "wake"}}
         # With missing bitmaps, forget the etag so the next poll refetches and retries them.
         self.state.manifest_etag = None if failures else res.etag
         self._save()
@@ -301,6 +306,7 @@ class Agent:
         self.nav.load(parse_pages(manifest, available), parse_nav_config(self.config), self.mono(), prefer=prefer)
         story = self.config.get("story")
         self.story.follow(story if isinstance(story, dict) else None)
+        self.wake.follow(self.config.get("wake"))
 
     def _ack(self, page: str, item_id: str, etag: str) -> bool:
         payload = {
