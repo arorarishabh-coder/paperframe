@@ -5,7 +5,7 @@ import { renderPage } from "@/render";
 import { storyById } from "@/render/story";
 import { STORY_ART_VERSION } from "@/render/story/parts";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { wakeUserFrames } from "@/lib/device/wake";
+import { sendStoryTurn, userFrameIds, wakeUserFrames } from "@/lib/device/wake";
 
 /**
  * Story time (2026-10-06): a picture book on the frame, pages turned from the phone. Starting a
@@ -17,12 +17,12 @@ const BUCKET = "renders";
 export const STORY_IDLE_MIN = 30; // an untouched story closes itself; the frame goes back to its pages
 const itemId = (storyId: string, page: number) => `${storyId}-${String(page).padStart(2, "0")}`;
 
-export type StorySession = { user_id: string; story_id: string; page: number; seq: number; updated_at: string; frame_seen_at: string | null };
+export type StorySession = { user_id: string; story_id: string; page: number; seq: number; started_at: string; updated_at: string; frame_seen_at: string | null };
 
 export const isLive = (s: { updated_at: string } | null | undefined, now = Date.now()) => !!s && now - new Date(s.updated_at).getTime() < STORY_IDLE_MIN * 60_000;
 
 export async function getStory(userId: string): Promise<StorySession | null> {
-  const { data } = await createAdminClient().from("story_sessions").select("user_id, story_id, page, seq, updated_at, frame_seen_at").eq("user_id", userId).maybeSingle();
+  const { data } = await createAdminClient().from("story_sessions").select("user_id, story_id, page, seq, started_at, updated_at, frame_seen_at").eq("user_id", userId).maybeSingle();
   return (data as StorySession | null) ?? null;
 }
 
@@ -72,20 +72,29 @@ export async function startStory(userId: string, storyId: string): Promise<Story
 
 /** Go to a page (clamped). Only the number changes; the frame already has every page. */
 export async function turnStory(userId: string, page: number): Promise<StorySession | null> {
-  const s = await getStory(userId);
-  if (!s || !isLive(s)) return null;
-  const last = (storyById(s.story_id)?.pages.length ?? 1) - 1;
-  const next = Math.max(0, Math.min(last, Math.round(page)));
-  const { data, error } = await createAdminClient()
-    .from("story_sessions")
-    .update({ page: next, seq: s.seq + 1, updated_at: new Date().toISOString() })
-    .eq("user_id", userId)
-    .select("user_id, story_id, page, seq, updated_at, frame_seen_at")
-    .single();
-  if (error) throw new Error(`story turn: ${error.message}`);
-  // The reading record is written after the answer: a page turn never waits for it.
-  after(() => noteRead(userId, s.story_id, next, false).catch((e) => console.error("story record failed:", e)));
-  return data as StorySession;
+  const frames = userFrameIds(userId); // in parallel with the update: a tap never waits for both in turn
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const s = await getStory(userId);
+    if (!s || !isLive(s)) return null;
+    const last = (storyById(s.story_id)?.pages.length ?? 1) - 1;
+    const next = Math.max(0, Math.min(last, Math.round(page)));
+    // Only if nobody turned in between: two quick taps never share a seq (the frame drops repeats).
+    const { data, error } = await createAdminClient()
+      .from("story_sessions")
+      .update({ page: next, seq: s.seq + 1, updated_at: new Date().toISOString() })
+      .eq("user_id", userId)
+      .eq("seq", s.seq)
+      .select("user_id, story_id, page, seq, started_at, updated_at, frame_seen_at")
+      .maybeSingle();
+    if (error) throw new Error(`story turn: ${error.message}`);
+    if (!data) continue; // another tap won: read again and go on from its seq
+    // 0.2.6 frames get the turn over their quiet line at once; older ones follow with the waiting request.
+    await sendStoryTurn(await frames, { seq: data.seq as number, page: next, item_id: itemId(s.story_id, next) });
+    // The reading record is written after the answer: a page turn never waits for it.
+    after(() => noteRead(userId, s.story_id, next, false).catch((e) => console.error("story record failed:", e)));
+    return data as StorySession;
+  }
+  throw new Error("story turn: too many taps at once");
 }
 
 /** Close the book on the frame. The book's pages and the library record stay (user: "do not delete it"). */

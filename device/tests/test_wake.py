@@ -90,3 +90,72 @@ def test_hourly_cap_on_sync_requests():
     t[0] += 3600
     w._signal()
     assert q.qsize() == 21
+
+
+# ---------------------------------------------------------------- story turns over the line (0.2.6)
+from paperframe.story import StoryListener  # noqa: E402
+
+
+def quiet_listener(clock):
+    q: "queue.Queue[str]" = queue.Queue()
+    s = StoryListener("http://unused.invalid", lambda: "t", q, quiet=lambda: True, monotonic=lambda: clock[0])
+    return s, q
+
+
+def test_quiet_story_holds_no_request_and_takes_turns_from_the_line():
+    clock = [0.0]
+    s, q = quiet_listener(clock)
+    s.follow({"seq": 5, "item_id": "seed-00", "idle_sec": 0})
+    assert s.active and not s.running  # no waiting request to the server
+    s.on_turn({"seq": 6, "page": 1, "item_id": "seed-01"})
+    assert q.get_nowait() == "story" and s.latest() == "seed-01"
+    s.on_turn({"seq": 6, "page": 1, "item_id": "seed-01"})  # repeat: ignored
+    s.on_turn({"seq": 4, "page": 0, "item_id": "seed-00"})  # older: ignored
+    assert q.empty()
+    s.follow(None)
+    s.on_turn({"seq": 9, "page": 2, "item_id": "seed-02"})  # book closed: ignored
+    assert q.empty() and not s.active
+
+
+def test_untouched_quiet_story_syncs_after_idle():
+    clock = [0.0]
+    s, q = quiet_listener(clock)
+    s.follow({"seq": 1, "item_id": "seed-00", "idle_sec": 1})
+    clock[0] = 100.0  # past idle_sec + slack
+    assert q.get(timeout=8) == "sync_now"
+    s.stop()
+
+
+def test_story_broadcast_reaches_the_story_listener():
+    ws = FakeWS([
+        {"event": "phx_reply", "ref": "1", "topic": "realtime:wake:abc", "payload": {"status": "ok"}},
+        {"event": "broadcast", "topic": "realtime:wake:abc", "payload": {"event": "story", "payload": {"seq": 2, "page": 1, "item_id": "b-01"}}},
+    ])
+    got = []
+    w = WakeListener(queue.Queue(), connect=lambda url, timeout: ws)
+    w.on_story = got.append
+    w.follow(CFG)
+    end = time.time() + 2
+    while not got and time.time() < end:
+        time.sleep(0.05)
+    assert w.available  # joined
+    w.stop()
+    assert got == [{"seq": 2, "page": 1, "item_id": "b-01"}]
+    time.sleep(0.3)
+    assert not w.available  # the line is gone
+
+
+def test_story_falls_back_to_waiting_request_when_the_line_drops():
+    up = [True]
+    q: "queue.Queue[str]" = queue.Queue()
+    s = StoryListener("http://127.0.0.1:9", lambda: "t", q, quiet=lambda: up[0])
+    s.follow({"seq": 1, "item_id": "b-00", "idle_sec": 1800})
+    assert s.active and not s.running
+    up[0] = False
+    s.reselect()  # what the agent does when the line goes down
+    assert s.running  # following with the waiting request again
+    up[0] = True
+    s.reselect()
+    time.sleep(0.1)
+    assert not s.running
+    s.stop()

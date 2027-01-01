@@ -140,9 +140,19 @@ class Agent:
         self.backoff = 0.0
         self.running = True
         # Story time: a waiting request follows the phone's page turns (see story.py).
-        self.story = story_listener or StoryListener(cfg.server_url, lambda: self.state.token, self.events)
         # Sync now: one idle Supabase Realtime line; a "sync" signal makes the frame check in (see wake.py).
         self.wake = wake_listener or WakeListener(self.events)
+        self.story = story_listener or StoryListener(cfg.server_url, lambda: self.state.token, self.events, quiet=lambda: bool(getattr(self.wake, "available", False)))
+        # 0.2.6: page turns come over the same line; a line that comes back mid-story catches up with one sync.
+        self.wake.on_story = self.story.on_turn if hasattr(self.story, "on_turn") else None
+        self.wake.on_up = self._line_up
+        self.wake.on_down = lambda: getattr(self.story, "reselect", lambda: None)()
+
+    def _line_up(self) -> None:
+        """The quiet line joined: a story switches to it and catches up on turns it may have missed."""
+        if getattr(self.story, "active", False):
+            getattr(self.story, "reselect", lambda: None)()
+            self.wake.request_sync()
 
     # ------------------------------------------------------------------ helpers
     @staticmethod
@@ -305,8 +315,8 @@ class Agent:
         available = {p.stem for p in self.cache.dir.glob("*.png")}
         self.nav.load(parse_pages(manifest, available), parse_nav_config(self.config), self.mono(), prefer=prefer)
         story = self.config.get("story")
+        self.wake.follow(self.config.get("wake"))  # first: the story listener asks whether the line is there
         self.story.follow(story if isinstance(story, dict) else None)
-        self.wake.follow(self.config.get("wake"))
 
     def _ack(self, page: str, item_id: str, etag: str) -> bool:
         payload = {

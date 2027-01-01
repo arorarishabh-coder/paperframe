@@ -25,6 +25,7 @@ CONNECT_TIMEOUT_SEC = 15
 RETRY_SEC = (5, 15, 60, 300)
 MIN_GAP_SEC = 10  # several signals at once (note + push) cause one sync
 MAX_PER_HOUR = 20  # a leaked topic can never turn into a stream of syncs
+MAX_STORY_PER_HOUR = 600  # page turns: generous for reading, still bounded
 STABLE_SEC = 60  # a line counts as healthy (backoff resets) once it has stayed up this long
 
 try:  # Debian: python3-websocket (installed by install.sh from 0.2.5)
@@ -50,9 +51,22 @@ class WakeListener:
         self.target: tuple[str, str, str] | None = None
         self.last_signal = -1e9
         self.recent: list[float] = []
+        self.story_recent: list[float] = []
+        # Set by the agent: story page turns (0.2.6) and "the line came back" (catch up if a story is open).
+        self.on_story: Callable[[Any], None] | None = None
+        # Called when the line comes up (joined) or goes down: the story listener switches between
+        # the line and the waiting request, and a story catches up on turns sent while it was down.
+        self.on_up: Callable[[], None] | None = None
+        self.on_down: Callable[[], None] | None = None
+        self.joined = False
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._warned = False
+
+    @property
+    def available(self) -> bool:
+        """Joined right now: story turns can come over the line."""
+        return self.joined
 
     @property
     def running(self) -> bool:
@@ -79,6 +93,9 @@ class WakeListener:
     def stop(self) -> None:
         self._stop.set()
 
+    def request_sync(self) -> None:
+        self._signal()
+
     def _signal(self) -> None:
         now = self.mono()
         if now - self.last_signal < MIN_GAP_SEC:
@@ -91,6 +108,14 @@ class WakeListener:
         self.last_signal = now
         log.info("sync now requested")
         self.events.put("sync_now")
+
+    def _story(self, turn: Any) -> None:
+        now = self.mono()
+        self.story_recent = [t for t in self.story_recent if now - t < 3600]
+        if len(self.story_recent) >= MAX_STORY_PER_HOUR or self.on_story is None:
+            return
+        self.story_recent.append(now)
+        self.on_story(turn)
 
     def _loop(self, stop: threading.Event, target: tuple[str, str, str]) -> None:
         url, key, topic = target
@@ -135,9 +160,14 @@ class WakeListener:
                         if fails or not getattr(self, "_joined_once", False):
                             log.info("sync now: listening")
                         self._joined_once = True
+                        self.joined = True
+                        if self.on_up:
+                            self.on_up()
                         joined_at = self.mono()
                     elif event == "broadcast" and (msg.get("payload") or {}).get("event") == "sync":
                         self._signal()
+                    elif event == "broadcast" and (msg.get("payload") or {}).get("event") == "story":
+                        self._story((msg.get("payload") or {}).get("payload"))
                     elif event in ("phx_error", "phx_close", "system") and msg.get("topic") == f"realtime:{topic}":
                         if event == "system" and (msg.get("payload") or {}).get("status") == "ok":
                             continue
@@ -148,6 +178,10 @@ class WakeListener:
                 if fails == 3:
                     log.warning("sync now line keeps dropping (%s); retrying", e)
             finally:
+                if self.joined:
+                    self.joined = False
+                    if self.on_down:
+                        self.on_down()
                 if ws is not None:
                     try:
                         ws.close()

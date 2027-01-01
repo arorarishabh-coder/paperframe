@@ -164,7 +164,7 @@ export function StoryReader({ title, pages, startPage, instant, mode = "frame" }
             : onFrame === null
               ? ""
               : onFrame
-                ? "On the frame"
+                ? "The frame has the book"
                 : "Opening on your frame… (up to 20 seconds)"}
         </span>
       </div>

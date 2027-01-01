@@ -17,9 +17,9 @@ function serviceKey(): string {
 
 /** Its own secret, so rotating the Supabase keys never changes the frames' topics. */
 function topicSecret(): string {
-  const s = process.env.WAKE_SECRET;
-  if (!s) throw new Error("Missing WAKE_SECRET: set it in web/.env.local and Vercel");
-  return s;
+  const secret = process.env.WAKE_SECRET;
+  if (!secret) throw new Error("Missing WAKE_SECRET: set it in web/.env.local and Vercel");
+  return secret;
 }
 
 /** The frame's secret topic: derived, so nothing is stored; only ever sent to that frame. */
@@ -39,13 +39,31 @@ export function wakeConfig(deviceId: string) {
 
 /** Tell these frames to sync now. Never throws: a failed wake just means the frame waits for its daily check-in. */
 export async function wakeFrames(deviceIds: string[]): Promise<boolean> {
-  if (!deviceIds.length) return false;
+  return broadcast(deviceIds, "sync", {});
+}
+
+/**
+ * Story time (0.2.6): a page turn travels over the same line as {seq, page, item_id}; the frame
+ * already has every page, so it just draws it. No Vercel request is held open while reading.
+ */
+export async function sendStoryTurn(frameIds: string[], turn: { seq: number; page: number; item_id: string }): Promise<boolean> {
+  return broadcast(frameIds, "story", turn);
+}
+
+export async function userFrameIds(userId: string): Promise<string[]> {
+  const { data, error } = await createAdminClient().from("devices").select("id").eq("user_id", userId);
+  if (error) console.error("wake: couldn't list frames:", error.message);
+  return (data ?? []).map((d) => d.id as string);
+}
+
+async function broadcast(deviceIds: string[], event: "sync" | "story", payload: Record<string, unknown>): Promise<boolean> {
+  if (!deviceIds.length || !process.env.WAKE_SECRET) return false;
   try {
     const key = serviceKey();
     const res = await fetch(`${SUPABASE_URL.replace(/\/$/, "")}/realtime/v1/api/broadcast`, {
       method: "POST",
       headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: deviceIds.map((id) => ({ topic: wakeTopic(id), event: "sync", payload: {}, private: false })) }),
+      body: JSON.stringify({ messages: deviceIds.map((id) => ({ topic: wakeTopic(id), event, payload, private: false })) }),
       signal: AbortSignal.timeout(4000),
     });
     if (!res.ok) console.error("wake broadcast failed:", res.status, await res.text().catch(() => ""));
@@ -58,7 +76,5 @@ export async function wakeFrames(deviceIds: string[]): Promise<boolean> {
 
 /** Wake every frame on this account (after a new note, a story starting, a routine opening). */
 export async function wakeUserFrames(userId: string): Promise<boolean> {
-  const { data, error } = await createAdminClient().from("devices").select("id").eq("user_id", userId);
-  if (error) console.error("wake: couldn't list frames:", error.message);
-  return wakeFrames((data ?? []).map((d) => d.id as string));
+  return wakeFrames(await userFrameIds(userId));
 }

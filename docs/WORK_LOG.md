@@ -307,3 +307,11 @@
 - QA (general-purpose reviewer as prd-qa): no P0. Fixed P1 (OTA frames lacking the package; docs: PLAN decision + CONTRACTS "Sync now") and P2s (hourly cap, `wake` off the SD card, routine wakes only for changed rows, separate WAKE_SECRET, softer copy, backoff reset). Sync never breaks without WAKE_SECRET (no `wake` sent).
 - Checks: device tests 115 passed; typecheck, lint, build clean.
 - Next: Vercel prod deploy, then Pi 0.2.5 via deploy.sh, then on-glass test of Sync now.
+
+## 2026-12-31: story page turns over the quiet line (device 0.2.6)
+- User: "move story page turns to the quiet line too". The story-time waiting request held a Vercel function open and polled the DB every 300 ms for the whole story; now each turn is one Realtime broadcast from `turnStory`.
+- Device: `StoryListener` quiet mode while the line is joined (`on_turn`, idle close after `idle_sec` + 30 s, re-asks each minute if still open), falls back to the waiting request whenever the line is down; a join mid-story syncs once (through the Sync-now caps).
+- Server: atomic turns (`.eq("seq")` + retry), frame ids fetched in parallel with the update, `frame_seen_at` written once per book, reader says "The frame has the book".
+- Live test: turn over the real Supabase in 0.26 s, no request held open.
+- QA (general-purpose reviewer as prd-qa): no P0; P1 fixed (quiet mode chosen before the line was joined / never falling back when it dropped); P2s fixed (same-seq double taps, tap latency, frame_seen_at write per sync, indicator copy, idle arithmetic).
+- Checks: device tests 119 passed; typecheck, lint, build clean.

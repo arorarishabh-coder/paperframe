@@ -33,12 +33,15 @@ export async function endStoryAction() {
   });
 }
 
-/** For the "on the frame" indicator: has the frame's waiting request checked in recently? */
+/**
+ * For the "on the frame" indicator: has the frame picked up this book? Set when it syncs the book
+ * (0.2.6, page turns then arrive over its quiet line) or by an older frame's waiting request.
+ */
 export async function storyStatusAction() {
   return attempt(async () => {
     const { user } = await requireUser();
     const s = await getStory(user.id);
     if (!s || !isLive(s)) return { live: false, onFrame: false };
-    return { live: true, onFrame: !!s.frame_seen_at && Date.now() - new Date(s.frame_seen_at).getTime() < 40_000 };
+    return { live: true, onFrame: !!s.frame_seen_at && new Date(s.frame_seen_at).getTime() >= new Date(s.started_at).getTime() };
   });
 }

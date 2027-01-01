@@ -8,7 +8,7 @@ import type { PageType } from "@/render/types";
 import type { Settings } from "@/lib/settings";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureRendered, type RenderedItem } from "./render-store";
-import { getStory, isLive, storyItemId } from "@/lib/story";
+import { getStory, isLive, storyItemId, STORY_IDLE_MIN } from "@/lib/story";
 import { activeRoutine, listRoutines } from "@/lib/routines";
 
 const PAGE_TYPES: PageType[] = ["morning", "agenda", "day", "meds", "home", "world", "weather", "photos", "portfolio", "sports", "events", "news", "word", "idiom", "history", "poem", "sky", "notes", "commute", "reminders"];
@@ -81,6 +81,10 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
   const bookPages = rendered.filter((r) => r.page === "story" && session && r.item_id.startsWith(`${session.story_id}-`)).sort((a, b) => a.item_id.localeCompare(b.item_id));
   if (session && isLive(session) && bookPages.length) {
     const current = storyItemId(session.story_id, session.page);
+    // The frame has the book now: "On the frame" in the app (0.2.6 frames don't hold a waiting request).
+    if (!session.frame_seen_at || new Date(session.frame_seen_at).getTime() < new Date(session.started_at).getTime()) {
+      await db.from("story_sessions").update({ frame_seen_at: new Date().toISOString() }).eq("user_id", settings.user_id);
+    }
     const book = {
       claimed: true,
       config: {
@@ -94,7 +98,8 @@ export async function buildManifest(settings: Settings, pushId: string | null = 
         push_id: pushId,
         push_page: pushId && pushPage === "story" ? "story" : null,
         pinned: { page: "story", item_id: current },
-        story: { seq: session.seq, page: session.page, item_id: current, wait_url: "/api/device/story/wait" },
+        // idle_sec: a frame on the quiet line (0.2.6) closes an untouched book itself by syncing.
+        story: { seq: session.seq, page: session.page, item_id: current, wait_url: "/api/device/story/wait", idle_sec: STORY_IDLE_MIN * 60 },
       },
       pages: [
         {
